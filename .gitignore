@@ -1,0 +1,22 @@
+# Dependencies & Build
+node_modules/
+dist/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Local Runtime Data & Generated Previews
+storage/
+output/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Logs & OS Artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

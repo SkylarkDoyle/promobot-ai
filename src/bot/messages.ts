@@ -8,6 +8,7 @@ export const BOT_ACTIONS = {
   CANCEL: 'action_cancel',
   PHOTOS_DONE: 'photos_done',
   PHOTOS_CLEAR: 'photos_clear',
+  COLOR_SKIP: 'brand_color_skip',
   COLOR_GOLD: 'brand_color_gold',
   COLOR_BLUE: 'brand_color_blue',
   COLOR_RED: 'brand_color_red',
@@ -45,6 +46,12 @@ export const MAIN_MENU_BUTTONS: ReplyButtonOption[] = [
 
 export const BRAND_COLOR_LIST_SECTIONS: ListSection[] = [
   {
+    title: 'Optional / Auto',
+    rows: [
+      { id: BOT_ACTIONS.COLOR_SKIP, title: 'Skip (Auto Colors)', description: 'Let AI choose the best colors per post' },
+    ],
+  },
+  {
     title: 'Primary Colors',
     rows: [
       { id: BOT_ACTIONS.COLOR_GOLD, title: 'Gold', description: 'Luxury & premium gold' },
@@ -60,7 +67,6 @@ export const BRAND_COLOR_LIST_SECTIONS: ListSection[] = [
       { id: BOT_ACTIONS.COLOR_ORANGE, title: 'Coral Orange', description: 'Warm & vibrant orange' },
       { id: BOT_ACTIONS.COLOR_PURPLE, title: 'Royal Purple', description: 'Creative & upscale purple' },
       { id: BOT_ACTIONS.COLOR_TEAL, title: 'Teal', description: 'Clean & modern teal' },
-      { id: BOT_ACTIONS.COLOR_PINK, title: 'Rose Pink', description: 'Stylish & bold pink' },
       { id: BOT_ACTIONS.COLOR_NAVY, title: 'Navy Blue', description: 'Classic executive navy' },
     ],
   },

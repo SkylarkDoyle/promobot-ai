@@ -10,7 +10,12 @@ import {
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
 const EXTRACTION_SYSTEM_PROMPT = `You are a creative director and copywriter for local businesses (car dealers, real estate agents, contractors, retail).
-Extract structured listing details from the user's raw message, parse any custom visual/video preferences, AND write 4 distinct, category-appropriate social media art-direction briefs.
+Extract structured listing details from the user's raw message, parse any custom visual/video preferences, write a 9:16 video walkaround camera plan, AND write 4 distinct, category-appropriate social media art-direction briefs.
+
+Voiceover rule:
+- "includeVoiceover" MUST be false by default.
+- Set "includeVoiceover": true ONLY if the user explicitly asks for a voiceover, narration, or spoken audio in their instructions.
+- If "includeVoiceover" is true and the user provided a script, copy it into "voiceoverScript". If they asked for a voiceover without writing a script, draft a punchy 1-sentence script (max 25 words) from the listing details.
 
 Return ONLY valid JSON matching this exact schema:
 {
@@ -21,9 +26,13 @@ Return ONLY valid JSON matching this exact schema:
   "location": "City/neighborhood if mentioned, else empty string",
   "cta": "Short call to action, e.g. DM or Call to Inspect",
   "social_caption": "Engaging Instagram/WhatsApp caption with specs, phone/CTA, and 3-5 hashtags",
+  "video_walkaround_prompt": "Stabilized 9:16 walkaround camera plan tailored to this item (e.g., smooth front three-quarter push-in sweeping along the side profile and showroom reflections)",
   "visual_preferences": {
     "showPrice": true,
     "includeLogo": true,
+    "logoPosition": "top-left | top-right | bottom-left | bottom-right | auto",
+    "includeVoiceover": false,
+    "voiceoverScript": "",
     "customImageDirective": "Any user visual request for images (e.g. 'sunset beach', 'keep natural background'), or empty string",
     "customVideoDirective": "Any user motion/mood request for video (e.g. 'slow 360 orbit'), or empty string"
   },
@@ -62,7 +71,7 @@ export class OpenRouterService {
   }
 
   /**
-   * Extracts structured item details, visual preferences, and 4 dynamic creative briefs.
+   * Extracts structured item details, visual/audio preferences, walkaround plan, and 4 dynamic briefs.
    */
   async extractItemDetails(
     rawText: string,
@@ -114,16 +123,31 @@ export class OpenRouterService {
                   location: { type: 'string' },
                   cta: { type: 'string' },
                   social_caption: { type: 'string' },
+                  video_walkaround_prompt: { type: 'string' },
                   visual_preferences: {
                     type: 'object',
                     additionalProperties: false,
                     properties: {
                       showPrice: { type: 'boolean' },
                       includeLogo: { type: 'boolean' },
+                      logoPosition: {
+                        type: 'string',
+                        enum: ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'auto'],
+                      },
+                      includeVoiceover: { type: 'boolean' },
+                      voiceoverScript: { type: 'string' },
                       customImageDirective: { type: 'string' },
                       customVideoDirective: { type: 'string' },
                     },
-                    required: ['showPrice', 'includeLogo', 'customImageDirective', 'customVideoDirective'],
+                    required: [
+                      'showPrice',
+                      'includeLogo',
+                      'logoPosition',
+                      'includeVoiceover',
+                      'voiceoverScript',
+                      'customImageDirective',
+                      'customVideoDirective',
+                    ],
                   },
                   creative_briefs: {
                     type: 'array',
@@ -150,6 +174,7 @@ export class OpenRouterService {
                   'location',
                   'cta',
                   'social_caption',
+                  'video_walkaround_prompt',
                   'visual_preferences',
                   'creative_briefs',
                 ],
@@ -204,9 +229,26 @@ export class OpenRouterService {
     const headline = (parts[0] ?? rawText).slice(0, 48);
     const specs = parts.slice(1, 5).filter((p) => p !== pricePart).slice(0, 4);
 
-    const combinedDirectives = `${rawText} ${customPrompt ?? ''}`.toLowerCase();
-    const showPrice = !/\b(no price|without price|hide price|no price tag)\b/i.test(combinedDirectives);
-    const includeLogo = !/\b(no logo|without logo|hide logo)\b/i.test(combinedDirectives);
+    const combined = `${rawText} ${customPrompt ?? ''}`;
+    const showPrice = !/\b(no price|without price|hide price|no price tag)\b/i.test(combined);
+    const includeLogo = !/\b(no logo|without logo|hide logo)\b/i.test(combined);
+
+    let logoPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'auto' = 'top-right';
+    if (/top[- ]?left/i.test(combined)) logoPosition = 'top-left';
+    else if (/bottom[- ]?left/i.test(combined)) logoPosition = 'bottom-left';
+    else if (/bottom[- ]?right/i.test(combined)) logoPosition = 'bottom-right';
+    else if (/top[- ]?right/i.test(combined)) logoPosition = 'top-right';
+
+    const includeVoiceover = /\b(voiceover|voice over|narration|narrate|speak|script)\b/i.test(
+      customPrompt ?? ''
+    );
+    let voiceoverScript = '';
+    if (includeVoiceover && customPrompt) {
+      const scriptMatch = customPrompt.match(/script\s*[:\-]\s*(.+)$/i);
+      voiceoverScript = scriptMatch
+        ? scriptMatch[1].trim().slice(0, 380)
+        : `Check out this ${headline}${showPrice ? ` available now for ${pricePart}` : ''}${businessName ? ` at ${businessName}` : ''}.`;
+    }
 
     return {
       category: 'general',
@@ -216,9 +258,14 @@ export class OpenRouterService {
       location: '',
       cta: 'DM or Call to Book Inspection',
       social_caption: `${headline}${showPrice ? ` — ${pricePart}` : ''}${businessName ? ` | ${businessName}` : ''}. Send us a DM today!`,
+      video_walkaround_prompt:
+        'Smooth stabilized gimbal walkaround glide from hero three-quarter angle across side details with crisp studio reflections.',
       visual_preferences: {
         showPrice,
         includeLogo,
+        logoPosition,
+        includeVoiceover,
+        voiceoverScript,
         customImageDirective: customPrompt?.slice(0, 280) ?? '',
         customVideoDirective: customPrompt?.slice(0, 280) ?? '',
       },
@@ -249,7 +296,7 @@ export class OpenRouterService {
 
   /**
    * Generates a social-media-ready graphic using OpenRouter's /api/v1/images endpoint,
-   * passing the user's photo (and optional brand logo) in input_references.
+   * locking the exact subject from Reference Image 1 and placing any reduced-size logo cleanly in a corner.
    */
   async generateSocialGraphic(input: {
     photoPath: string;
@@ -258,7 +305,7 @@ export class OpenRouterService {
     brand: {
       businessName: string;
       displayPhone: string;
-      accentColor: string;
+      accentColor?: string;
       logoPath?: string;
     };
   }): Promise<Buffer> {
@@ -283,9 +330,10 @@ export class OpenRouterService {
     if (input.details.visual_preferences.includeLogo && input.brand.logoPath) {
       try {
         const rawLogo = await mediaStorage.readLogo(input.brand.logoPath);
+        // Keep logo compact (max 160px) so it renders as a clean corner badge rather than dominating the layout
         const logoBuf = await sharp(rawLogo)
           .rotate()
-          .resize({ width: 512, height: 512, fit: 'inside', withoutEnlargement: true })
+          .resize({ width: 160, height: 160, fit: 'inside', withoutEnlargement: true })
           .png()
           .toBuffer();
         inputReferences.push({
@@ -299,22 +347,28 @@ export class OpenRouterService {
     }
 
     const prefs = input.details.visual_preferences;
+    const logoCorner = prefs.logoPosition === 'auto' ? 'top-right' : prefs.logoPosition;
+    const accentInstruction = input.brand.accentColor
+      ? `Use brand accent color ${input.brand.accentColor} for subtle highlights or badge accents.`
+      : `Choose a cohesive, high-contrast luxury color palette that complements the subject.`;
+
     const prompt = [
-      `Create a polished, agency-grade social media graphic for "${input.brand.businessName}".`,
-      `CRITICAL: Keep the exact subject/product from the first reference photo intact (same model, same color, same proportions, same details) — only enhance the lighting, environment, and composition.`,
+      `Design a polished, agency-grade social media marketing graphic for "${input.brand.businessName}".`,
+      `SUBJECT LOCK (CRITICAL): Preserve the exact subject/vehicle/property/product from Reference Image 1 with 100% fidelity—same make/model, body shape, grille, wheels, paint color, and proportions. Do NOT swap the model, change its color, distort geometry, or invent a different object. Only upgrade lighting, clean up clutter, enhance reflections, and compose a professional graphic layout around it.`,
       hasLogoRef
-        ? `Incorporate the second reference image as the business brand logo cleanly in a corner.`
+        ? `LOGO PLACEMENT: Place Reference Image 2 as a SMALL, subtle corner brand logo badge (roughly 8–10% of image width) neatly anchored in the ${logoCorner} corner with comfortable margin, never oversized and never overlapping the main subject or headline. Reproduce the logo faithfully.`
         : '',
       `Art direction: ${input.brief.artDirection}`,
+      accentInstruction,
       prefs.customImageDirective ? `User custom instructions: ${prefs.customImageDirective}` : '',
-      `Include clean, legible, modern graphic typography for:`,
+      `Typography & layout (clean safe margins, modern editorial hierarchy, zero gibberish):`,
       `- Headline: "${input.details.headline}"`,
       prefs.showPrice
-        ? `- Price badge: "${input.details.price}"`
+        ? `- Price callout: "${input.details.price}"`
         : `- DO NOT include any price tag, price badge, or currency numbers anywhere on the image.`,
       input.details.location ? `- Location tag: "${input.details.location}"` : '',
-      `- Brand mark: "${input.brand.businessName}" (accent color ${input.brand.accentColor})`,
-      `Do NOT overcrowd with long paragraphs or tiny bullet lists. Keep text minimal, bold, and spelled accurately.`,
+      `- Brand name: "${input.brand.businessName}"`,
+      `Keep text minimal, sharp, properly spelled, and well-spaced so the subject remains the hero.`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -355,7 +409,44 @@ export class OpenRouterService {
   }
 
   /**
-   * Submits an async image-to-video job (1 to 5 images, 5–15s duration, native AI audio)
+   * Normalizes a photo into a 9:16 (720x1280) frame without cropping off horizontal subjects.
+   */
+  private async prepareVerticalVideoFrame(photoPath: string): Promise<string> {
+    const meta = await sharp(photoPath).rotate().metadata();
+    const isPortrait = (meta.height ?? 0) >= (meta.width ?? 0);
+
+    let outBuf: Buffer;
+    if (isPortrait) {
+      outBuf = await sharp(photoPath)
+        .rotate()
+        .resize(720, 1280, { fit: 'cover', position: 'centre' })
+        .jpeg({ quality: 90 })
+        .toBuffer();
+    } else {
+      // Blurred dark ambient background + sharp uncropped subject centered
+      const bgBuf = await sharp(photoPath)
+        .rotate()
+        .resize(720, 1280, { fit: 'cover', position: 'centre' })
+        .blur(28)
+        .modulate({ brightness: 0.38 })
+        .toBuffer();
+
+      const fgBuf = await sharp(photoPath)
+        .rotate()
+        .resize(720, 960, { fit: 'inside', withoutEnlargement: true })
+        .toBuffer();
+
+      outBuf = await sharp(bgBuf)
+        .composite([{ input: fgBuf, gravity: 'center' }])
+        .jpeg({ quality: 90 })
+        .toBuffer();
+    }
+
+    return `data:image/jpeg;base64,${outBuf.toString('base64')}`;
+  }
+
+  /**
+   * Submits an async 9:16 vertical image-to-video job (1 to 5 images, 5–15s duration, native AI audio)
    * to OpenRouter (default: x-ai/grok-imagine-video-1.5-lite), polls every 15s until completed,
    * and downloads the resulting MP4 buffer.
    */
@@ -381,22 +472,16 @@ export class OpenRouterService {
     const pollIntervalMs = options.pollIntervalMs ?? 15_000;
     const timeoutMs = options.timeoutMs ?? 6 * 60_000;
 
-    const dataUris: string[] = [];
-    for (const p of photoPaths.slice(0, 5)) {
-      const imgBuf = await sharp(p)
-        .rotate()
-        .resize(1280, 720, { fit: 'cover', position: 'centre' })
-        .jpeg({ quality: 90 })
-        .toBuffer();
-      dataUris.push(`data:image/jpeg;base64,${imgBuf.toString('base64')}`);
-    }
+    const dataUris = await Promise.all(
+      photoPaths.slice(0, 5).map((p) => this.prepareVerticalVideoFrame(p))
+    );
 
     const basePayload: Record<string, unknown> = {
       model: config.OPENROUTER_VIDEO_MODEL,
       prompt,
       duration,
       resolution: '720p',
-      aspect_ratio: '16:9',
+      aspect_ratio: '9:16',
       generate_audio: generateAudio,
     };
 
@@ -421,7 +506,6 @@ export class OpenRouterService {
       body: JSON.stringify(basePayload),
     });
 
-    // If the configured model rejects multi-image input_references, fall back to first_frame
     if (!submitRes.ok && submitRes.status === 400 && basePayload.input_references) {
       console.warn('Video model rejected input_references; falling back to primary first_frame.');
       delete basePayload.input_references;

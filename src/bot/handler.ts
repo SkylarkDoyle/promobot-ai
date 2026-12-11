@@ -254,7 +254,7 @@ export class BotHandler {
       `• *Name:* ${profile.businessName}\n` +
       `• *Category:* ${profile.businessCategory}\n` +
       `• *Phone:* ${profile.displayPhone}\n` +
-      `• *Color:* ${profile.accentColor}\n` +
+      `• *Color:* ${profile.accentColor ?? 'Auto (AI)'}\n` +
       `• *Logo:* ${profile.logoPath ? 'Uploaded ✅' : 'Not set'}`;
 
     await whatsappClient.sendListMessage(
@@ -481,7 +481,7 @@ export class BotHandler {
     await this.deps.sessions.set(session);
     await whatsappClient.sendListMessage(
       event.from,
-      '4️⃣ Pick your *Brand Accent Color* from the list below:',
+      '4️⃣ Optional: Pick your *Brand Accent Color* (or choose *Skip (Auto Colors)*):',
       'Choose Color',
       BRAND_COLOR_LIST_SECTIONS,
       'Brand Colors'
@@ -490,16 +490,23 @@ export class BotHandler {
 
   private async handleBrandColor(event: ParsedIncomingEvent, session: UserSession): Promise<void> {
     let accentColor: string | undefined;
-    if ((event.kind === 'list' || event.kind === 'button') && BRAND_COLOR_MAP[event.id]) {
+    let colorChosen = false;
+
+    if ((event.kind === 'list' || event.kind === 'button') && event.id === BOT_ACTIONS.COLOR_SKIP) {
+      accentColor = undefined;
+      colorChosen = true;
+    } else if ((event.kind === 'list' || event.kind === 'button') && BRAND_COLOR_MAP[event.id]) {
       accentColor = BRAND_COLOR_MAP[event.id];
+      colorChosen = true;
     } else if (event.kind === 'text' && isHexColor(event.text)) {
       accentColor = event.text.trim().toUpperCase();
+      colorChosen = true;
     }
 
-    if (!accentColor) {
+    if (!colorChosen) {
       await whatsappClient.sendListMessage(
         event.from,
-        'Please tap *Choose Color* below to pick your brand color:',
+        'Please tap *Choose Color* below to pick a color or *Skip (Auto Colors)*:',
         'Choose Color',
         BRAND_COLOR_LIST_SECTIONS,
         'Brand Colors'
@@ -562,7 +569,7 @@ export class BotHandler {
       businessName: session.draftBrand?.businessName ?? DEFAULT_BRAND_PROFILE.businessName,
       businessCategory: session.draftBrand?.businessCategory ?? DEFAULT_BRAND_PROFILE.businessCategory,
       displayPhone: session.draftBrand?.displayPhone ?? event.from,
-      accentColor: session.draftBrand?.accentColor ?? DEFAULT_BRAND_PROFILE.accentColor,
+      accentColor: session.draftBrand?.accentColor,
       logoPath,
       updatedAt: Date.now(),
     };
@@ -574,7 +581,7 @@ export class BotHandler {
 
     await whatsappClient.sendReplyButtons(
       event.from,
-      `You're all set! ✅\n• *Name:* ${profile.businessName}\n• *Category:* ${profile.businessCategory}\n• *Color:* ${profile.accentColor}\n\nWhat would you like to create first?`,
+      `You're all set! ✅\n• *Name:* ${profile.businessName}\n• *Category:* ${profile.businessCategory}\n• *Color:* ${profile.accentColor ?? 'Auto (AI)'}\n\nWhat would you like to create first?`,
       MAIN_MENU_BUTTONS
     );
   }
@@ -732,7 +739,7 @@ export class BotHandler {
       businessName: stored?.businessName ?? DEFAULT_BRAND_PROFILE.businessName,
       businessCategory: stored?.businessCategory ?? DEFAULT_BRAND_PROFILE.businessCategory,
       displayPhone: stored?.displayPhone || phone,
-      accentColor: stored?.accentColor ?? DEFAULT_BRAND_PROFILE.accentColor,
+      accentColor: stored?.accentColor,
       logoPath: stored?.logoPath,
     };
   }

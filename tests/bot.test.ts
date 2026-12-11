@@ -143,20 +143,31 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
     assert.equal(q3.allowed, false);
   });
 
-  it('parses "no price tag" directive in fallback extractor', async () => {
+  it('parses "no price tag", logoPosition, and music-only vs voiceover directives in fallback extractor', async () => {
     const svc = new OpenRouterService();
-    const details = await (
+    const fallback = (
       svc as unknown as {
         fallbackExtract: (
           raw: string,
           biz?: string,
           custom?: string
-        ) => Promise<ReturnType<OpenRouterService['extractItemDetails']>>;
+        ) => ReturnType<OpenRouterService['extractItemDetails']>;
       }
-    ).fallbackExtract('2019 Lexus RX 350, Lekki', 'Apex Autos', 'no price tag, sunset beach');
+    ).fallbackExtract;
 
-    assert.equal(details.visual_preferences.showPrice, false);
-    assert.equal(details.visual_preferences.customImageDirective, 'no price tag, sunset beach');
+    const noVo = await fallback('2019 Lexus RX 350, Lekki', 'Apex Autos', 'no price tag, sunset beach');
+    assert.equal(noVo.visual_preferences.showPrice, false);
+    assert.equal(noVo.visual_preferences.includeVoiceover, false);
+    assert.equal(noVo.visual_preferences.logoPosition, 'top-right');
+
+    const withVo = await fallback(
+      '2019 Lexus RX 350, 42M, Lekki',
+      'Apex Autos',
+      'logo top-left, add voiceover'
+    );
+    assert.equal(withVo.visual_preferences.logoPosition, 'top-left');
+    assert.equal(withVo.visual_preferences.includeVoiceover, true);
+    assert.ok(withVo.visual_preferences.voiceoverScript.includes('2019 Lexus RX 350'));
   });
 
   it('enforces brand onboarding first even on slash/icebreaker, then handles slash commands and 1-5 photo 15s AI video', async () => {
@@ -181,12 +192,13 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
       { kind: 'text', from: phone, messageId: 'm4', text: '+2348099999999' },
     ]);
     await handler.handleEvents([
-      { kind: 'list', from: phone, messageId: 'm5', id: BOT_ACTIONS.COLOR_GOLD, title: 'Gold' },
+      { kind: 'list', from: phone, messageId: 'm5', id: BOT_ACTIONS.COLOR_SKIP, title: 'Skip (Auto Colors)' },
     ]);
     await handler.handleEvents([
       { kind: 'button', from: phone, messageId: 'm6', id: BOT_ACTIONS.LOGO_SKIP, title: 'Skip Logo' },
     ]);
     assert.equal((await profiles.get(phone))?.businessName, 'Apex Autos');
+    assert.equal((await profiles.get(phone))?.accentColor, undefined);
 
     // 2. Test /help and Icebreaker "Set up my business brand" -> BRAND_MENU
     await handler.handleEvents([{ kind: 'text', from: phone, messageId: 'm7', text: '/help' }]);

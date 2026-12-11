@@ -20,6 +20,11 @@ export type SocialCreativeBrief = z.infer<typeof SocialCreativeBriefSchema>;
 export const VisualPreferencesSchema = z.object({
   showPrice: z.boolean().default(true),
   includeLogo: z.boolean().default(true),
+  logoPosition: z
+    .enum(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'auto'])
+    .default('top-right'),
+  includeVoiceover: z.boolean().default(false),
+  voiceoverScript: z.string().max(400).default(''),
   customImageDirective: z.string().max(300).default(''),
   customVideoDirective: z.string().max(300).default(''),
 });
@@ -34,9 +39,13 @@ export const ExtractedDetailsSchema = z.object({
   location: z.string().max(60).default(''),
   cta: z.string().max(60).default('DM or Call Now'),
   social_caption: z.string().min(1).max(1000),
+  video_walkaround_prompt: z.string().max(500).default(''),
   visual_preferences: VisualPreferencesSchema.default({
     showPrice: true,
     includeLogo: true,
+    logoPosition: 'top-right',
+    includeVoiceover: false,
+    voiceoverScript: '',
     customImageDirective: '',
     customVideoDirective: '',
   }),
@@ -55,7 +64,7 @@ export interface SocialPackJobPayload {
     businessName: string;
     businessCategory: string;
     displayPhone: string;
-    accentColor: string;
+    accentColor?: string;
     logoPath?: string;
   };
 }
@@ -71,7 +80,7 @@ export interface AiVideoJobPayload {
     businessName: string;
     businessCategory: string;
     displayPhone: string;
-    accentColor: string;
+    accentColor?: string;
     logoPath?: string;
   };
 }

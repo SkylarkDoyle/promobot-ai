@@ -12,7 +12,6 @@ export const DEFAULT_BRAND_PROFILE: Omit<BrandProfile, 'phone' | 'updatedAt'> = 
   businessName: 'PromoBot AI',
   businessCategory: 'Local Business',
   displayPhone: '',
-  accentColor: '#D4AF37',
 };
 
 export class SqliteProfileStore implements ProfileStore {
@@ -34,7 +33,7 @@ export class SqliteProfileStore implements ProfileStore {
           business_name: string;
           business_category: string;
           display_phone: string;
-          accent_color: string;
+          accent_color: string | null;
           logo_path: string | null;
           updated_at: number;
         }
@@ -47,7 +46,7 @@ export class SqliteProfileStore implements ProfileStore {
       businessName: row.business_name,
       businessCategory: row.business_category,
       displayPhone: row.display_phone,
-      accentColor: row.accent_color,
+      accentColor: row.accent_color ?? undefined,
       logoPath: row.logo_path ?? undefined,
       updatedAt: row.updated_at,
     };
@@ -72,7 +71,7 @@ export class SqliteProfileStore implements ProfileStore {
         profile.businessName,
         profile.businessCategory,
         profile.displayPhone,
-        profile.accentColor,
+        profile.accentColor ?? null,
         profile.logoPath ?? null,
         updatedAt
       );

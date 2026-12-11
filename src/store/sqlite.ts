@@ -15,7 +15,7 @@ export function openPromoBotDb(storageDir = config.STORAGE_DIR): DatabaseSync {
       business_name TEXT NOT NULL,
       business_category TEXT NOT NULL,
       display_phone TEXT NOT NULL,
-      accent_color TEXT NOT NULL,
+      accent_color TEXT,
       logo_path TEXT,
       updated_at INTEGER NOT NULL
     );

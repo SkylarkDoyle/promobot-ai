@@ -23,7 +23,7 @@ export interface BrandProfile {
   businessName: string;
   businessCategory: string;
   displayPhone: string;
-  accentColor: string;
+  accentColor?: string;
   logoPath?: string;
   updatedAt: number;
 }

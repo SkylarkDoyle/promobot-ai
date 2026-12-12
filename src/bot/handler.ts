@@ -242,7 +242,9 @@ export class BotHandler {
         `Quick commands anytime: */brand*, */post*, */video*, */help*, */menu*\n\n` +
         `Let’s set up your *Business Profile* first (takes 30 seconds) so every post matches your brand.\n\n` +
         `1️⃣ What is your *Business Name*? (e.g., _Apex Autos Lekki_)`,
-      WELCOME_HELP_BUTTONS
+      WELCOME_HELP_BUTTONS,
+      undefined,
+      config.WELCOME_IMAGE_URL
     );
   }
 
@@ -253,7 +255,8 @@ export class BotHandler {
       `${greeting}Welcome back to *PromoBot*.\nWhat would you like to create today?\n\n` +
         `Commands: */post* · */video* · */brand* · */help* · */reset*`,
       MAIN_MENU_BUTTONS,
-      'Tap a button or type a /command'
+      'Tap a button or type a /command',
+      config.WELCOME_IMAGE_URL
     );
   }
 

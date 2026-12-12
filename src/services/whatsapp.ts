@@ -49,7 +49,8 @@ export class WhatsAppClient {
     to: string,
     bodyText: string,
     buttons: ReplyButtonOption[],
-    footerText?: string
+    footerText?: string,
+    headerImageUrl?: string
   ): Promise<void> {
     if (buttons.length < 1 || buttons.length > 3) {
       throw new Error(`Reply buttons must have 1–3 options, got ${buttons.length}`);
@@ -60,6 +61,9 @@ export class WhatsAppClient {
       type: 'interactive',
       interactive: {
         type: 'button',
+        ...(headerImageUrl
+          ? { header: { type: 'image', image: { link: headerImageUrl } } }
+          : {}),
         body: { text: bodyText },
         ...(footerText ? { footer: { text: footerText } } : {}),
         action: {

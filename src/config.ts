@@ -27,6 +27,7 @@ const envSchema = z.object({
   MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().min(5).max(15).default(15),
   OPENROUTER_APP_URL: z.string().default('https://nuskai.dev'),
   OPENROUTER_APP_NAME: z.string().default('PromoBot AI by nuskai'),
+  WELCOME_IMAGE_URL: optionalStr.default('https://pub-2fc5ff86667c4cb292f866c550afb867.r2.dev/promobot-ai-profile.png'),
 
   DAILY_GENERATION_LIMIT: z.coerce.number().int().positive().default(15),
   TEMP_MEDIA_TTL_HOURS: z.coerce.number().positive().default(4),

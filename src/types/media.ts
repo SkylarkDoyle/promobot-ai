@@ -71,15 +71,12 @@ export interface SocialPackJobPayload {
   };
 }
 
-export type VideoBrandingStyle = 'strip' | 'endcard' | 'none';
-
 export interface AiVideoJobPayload {
   type: 'ai-video';
   phone: string;
   photoPaths: string[]; // 1 to 5 images of the same subject
   durationSeconds: 5 | 10 | 15;
   generateAudio: boolean;
-  brandingStyle: VideoBrandingStyle;
   details: ExtractedDetails;
   brand: {
     businessName: string;

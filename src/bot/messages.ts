@@ -31,9 +31,6 @@ export const BOT_ACTIONS = {
   VID_DUR_15: 'vid_dur_15',
   VID_AUDIO_AI: 'vid_audio_ai',
   VID_AUDIO_NONE: 'vid_audio_none',
-  VID_BRAND_STRIP: 'vid_brand_strip',
-  VID_BRAND_ENDCARD: 'vid_brand_endcard',
-  VID_BRAND_NONE: 'vid_brand_none',
   RETRY_POST: 'retry_post',
   EDIT_NAME: 'brand_edit_name',
   EDIT_CATEGORY: 'brand_edit_category',
@@ -144,12 +141,6 @@ export const VIDEO_AUDIO_BUTTONS: ReplyButtonOption[] = [
   { id: BOT_ACTIONS.VID_AUDIO_AI, title: 'AI Audio' },
   { id: BOT_ACTIONS.VID_AUDIO_NONE, title: 'No Sound' },
   { id: BOT_ACTIONS.MENU, title: 'Main Menu' },
-];
-
-export const VIDEO_BRANDING_BUTTONS: ReplyButtonOption[] = [
-  { id: BOT_ACTIONS.VID_BRAND_STRIP, title: 'Bottom Strip' },
-  { id: BOT_ACTIONS.VID_BRAND_ENDCARD, title: '2s End-Card' },
-  { id: BOT_ACTIONS.VID_BRAND_NONE, title: 'Clean (No Bar)' },
 ];
 
 export const DELIVERY_FOLLOWUP_BUTTONS: ReplyButtonOption[] = [

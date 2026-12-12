@@ -1,11 +1,6 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import { DELIVERY_FOLLOWUP_BUTTONS } from '../bot/messages.js';
 import { config } from '../config.js';
 import { openRouterService } from '../services/openrouter.js';
-import { applyVideoBranding } from '../services/videoBranding.js';
 import { whatsappClient } from '../services/whatsapp.js';
 import { mediaStorage } from '../store/mediaStorage.js';
 import type { MediaJobPayload } from '../types/media.js';
@@ -108,29 +103,7 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
         durationSeconds: job.durationSeconds,
         generateAudio: job.generateAudio,
       });
-
-      let finalMp4Buffer = mp4Buffer;
-      if (job.brandingStyle !== 'none') {
-        const tempOutPath = path.join(
-          os.tmpdir(),
-          `promobot-branded-${crypto.randomBytes(6).toString('hex')}.mp4`
-        );
-        try {
-          await applyVideoBranding({
-            videoBuffer: mp4Buffer,
-            outputPath: tempOutPath,
-            brandingStyle: job.brandingStyle,
-            brand: job.brand,
-            showPhone: prefs.showPhone,
-            includeLogo: prefs.includeLogo,
-          });
-          finalMp4Buffer = await fs.readFile(tempOutPath);
-        } finally {
-          await fs.rm(tempOutPath, { force: true }).catch(() => undefined);
-        }
-      }
-
-      const outPath = await mediaStorage.saveBuffer('outputs', '.mp4', finalMp4Buffer);
+      const outPath = await mediaStorage.saveBuffer('outputs', '.mp4', mp4Buffer);
 
       const mediaId = await whatsappClient.uploadMedia(outPath, 'video/mp4');
       await whatsappClient.sendMediaWithCaption(job.phone, mediaId, 'video', fullCaption);

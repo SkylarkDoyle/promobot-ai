@@ -254,11 +254,6 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
     await handler.handleEvents([
       { kind: 'button', from: phone, messageId: 'm16', id: BOT_ACTIONS.VID_AUDIO_AI, title: 'AI Audio' },
     ]);
-    assert.equal((await sessions.get(phone))?.state, 'CHOOSE_VIDEO_BRANDING');
-
-    await handler.handleEvents([
-      { kind: 'button', from: phone, messageId: 'm17', id: BOT_ACTIONS.VID_BRAND_STRIP, title: 'Bottom Strip' },
-    ]);
 
     assert.equal(enqueued.length, 1);
     assert.equal(enqueued[0].type, 'ai-video');
@@ -266,7 +261,6 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
       assert.equal(enqueued[0].photoPaths.length, 3);
       assert.equal(enqueued[0].durationSeconds, 15);
       assert.equal(enqueued[0].generateAudio, true);
-      assert.equal(enqueued[0].brandingStyle, 'strip');
       assert.equal(enqueued[0].details.visual_preferences.showPrice, false);
     }
 

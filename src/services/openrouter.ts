@@ -460,7 +460,7 @@ export class OpenRouterService {
       model: config.OPENROUTER_VIDEO_MODEL,
       prompt,
       duration,
-      resolution: '720p',
+      resolution: '480p',
       aspect_ratio: '9:16',
       generate_audio: generateAudio,
     };

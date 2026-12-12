@@ -6,7 +6,7 @@ WhatsApp-first AI creative studio built by [NuskAI](https://nuskai.dev) that let
 - **Telegram-Style WhatsApp Navigation:** Interactive Reply Buttons and List Messages with persistent `[Main Menu]` navigation.
 - **Required Business Profile Onboarding:** Collects Business Name, Category, Display Phone, Primary/Secondary Brand Color, and optional Brand Logo before generating creatives.
 - **Dynamic AI Creative Studio:** Uses OpenRouter (`google/gemma-4-31b-it:free`) to extract listing copy, parse custom user directives (e.g., *"no price tag"*, *"sunset background"*), and generate 4 social graphics (`google/gemini-3.1-flash-lite-image`) preserving the exact source photo & brand logo.
-- **AI Promo Videos (5s–15s) + Native AI Audio:** Accepts 1–5 photos of the same item and generates 5s, 10s, or 15s 720p videos via `x-ai/grok-imagine-video-1.5-lite` with native AI audio or muted output.
+- **AI Promo Videos (5s–15s) + Native AI Audio:** Accepts 1–5 photos of the same item and generates 5s, 10s, or 15s 480p videos via `x-ai/grok-imagine-video-1.5-lite` with native AI audio or muted output.
 - **Production Guards:** HMAC-SHA256 webhook verification, message deduplication, per-user daily generation limits, and automatic cleanup of temporary media.
 
 ## Architecture & Storage

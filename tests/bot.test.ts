@@ -175,14 +175,12 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
     const { handler, sessions, profiles, sentMessages } = setupBotMocks(enqueued);
     const phone = '2348099999999';
 
-    // 1. New user taps Icebreaker or sends /post -> must complete brand setup first
-    await handler.handleEvents([
-      { kind: 'text', from: phone, messageId: 'm1', text: 'Create a social media post' },
-    ]);
+    // 1. First-visit request_welcome or Icebreaker triggers brand setup first
+    await handler.handleEvents([{ kind: 'welcome', from: phone, messageId: 'm0' }]);
     assert.equal((await sessions.get(phone))?.state, 'BRAND_SETUP_NAME');
 
-    // Duplicate m1 ignored
-    await handler.handleEvents([{ kind: 'text', from: phone, messageId: 'm1', text: 'NuskAI' }]);
+    // Duplicate m0 ignored
+    await handler.handleEvents([{ kind: 'welcome', from: phone, messageId: 'm0' }]);
     assert.equal((await sessions.get(phone))?.state, 'BRAND_SETUP_NAME');
 
     // Complete onboarding

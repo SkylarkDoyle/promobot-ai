@@ -1,11 +1,23 @@
 import { DELIVERY_FOLLOWUP_BUTTONS } from '../bot/messages.js';
+import { config } from '../config.js';
 import { openRouterService } from '../services/openrouter.js';
 import { whatsappClient } from '../services/whatsapp.js';
 import { mediaStorage } from '../store/mediaStorage.js';
 import type { MediaJobPayload } from '../types/media.js';
+import { createShareEntry } from '../webhook/shareRoutes.js';
+
+function formatShareUrl(shareId: string): string | null {
+  if (!config.SHARE_BASE_URL) return null;
+  const base = config.SHARE_BASE_URL.replace(/\/+$/, '');
+  return `${base}/share/${shareId}`;
+}
 
 export async function processMediaJob(job: MediaJobPayload): Promise<void> {
   try {
+    const fullCaption = job.brand.displayPhone
+      ? `${job.details.social_caption}\n\n📞 ${job.brand.displayPhone}`
+      : job.details.social_caption;
+
     if (job.type === 'social-pack') {
       const briefs = job.details.creative_briefs.filter((b) => job.styleIds.includes(b.styleId));
       const results = await Promise.all(
@@ -22,18 +34,38 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       );
 
       for (let i = 0; i < results.length; i++) {
-        const { brief, outPath } = results[i];
+        const { outPath } = results[i];
         const mediaId = await whatsappClient.uploadMedia(outPath, 'image/png');
-        const caption =
-          i === results.length - 1
-            ? `${job.details.social_caption}\n\n📞 ${job.brand.displayPhone}`
-            : `Option ${i + 1}: ${brief.styleId.replace(/_/g, ' ')}`;
+        const caption = i === results.length - 1 ? fullCaption : job.details.headline;
         await whatsappClient.sendMediaWithCaption(job.phone, mediaId, 'image', caption);
+      }
+
+      const primaryOut = results[results.length - 1]?.outPath;
+      const shareUrl = primaryOut
+        ? formatShareUrl(
+            createShareEntry({
+              filePath: primaryOut,
+              mimeType: 'image/png',
+              headline: job.details.headline,
+              caption: fullCaption,
+            })
+          )
+        : null;
+
+      if (shareUrl) {
+        await whatsappClient.sendCtaUrlButton(
+          job.phone,
+          'Post to Instagram, Facebook, or save in HD — or forward any image above to *My Status* on WhatsApp.',
+          'Share / Save',
+          shareUrl
+        );
       }
 
       await whatsappClient.sendReplyButtons(
         job.phone,
-        'Your social post(s) are ready! Want to regenerate or start a new post?',
+        shareUrl
+          ? 'Want to regenerate or create a new post?'
+          : 'Your social post(s) are ready! Forward any image above to *My Status* to post on WhatsApp Status.',
         DELIVERY_FOLLOWUP_BUTTONS
       );
       return;
@@ -74,15 +106,31 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       const outPath = await mediaStorage.saveBuffer('outputs', '.mp4', mp4Buffer);
 
       const mediaId = await whatsappClient.uploadMedia(outPath, 'video/mp4');
-      await whatsappClient.sendMediaWithCaption(
-        job.phone,
-        mediaId,
-        'video',
-        `${job.details.social_caption}\n\n📞 ${job.brand.displayPhone}`
+      await whatsappClient.sendMediaWithCaption(job.phone, mediaId, 'video', fullCaption);
+
+      const shareUrl = formatShareUrl(
+        createShareEntry({
+          filePath: outPath,
+          mimeType: 'video/mp4',
+          headline: job.details.headline,
+          caption: fullCaption,
+        })
       );
+
+      if (shareUrl) {
+        await whatsappClient.sendCtaUrlButton(
+          job.phone,
+          'Post to Instagram Reels, Facebook, or save in HD — or forward the video above to *My Status* on WhatsApp.',
+          'Share / Save',
+          shareUrl
+        );
+      }
+
       await whatsappClient.sendReplyButtons(
         job.phone,
-        `Your ${job.durationSeconds}s 9:16 Showcase Video is ready! Want to regenerate or start a new post?`,
+        shareUrl
+          ? `Your ${job.durationSeconds}s 9:16 Showcase Video is ready! Want to regenerate or start a new post?`
+          : `Your ${job.durationSeconds}s 9:16 Showcase Video is ready! Forward it to *My Status* to post on WhatsApp Status.`,
         DELIVERY_FOLLOWUP_BUTTONS
       );
     }

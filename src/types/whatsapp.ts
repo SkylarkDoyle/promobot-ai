@@ -39,6 +39,7 @@ export type ParsedIncomingEvent =
   | { kind: 'image'; from: string; messageId: string; mediaId: string; mimeType?: string; caption?: string; profileName?: string }
   | { kind: 'button'; from: string; messageId: string; id: string; title: string; profileName?: string }
   | { kind: 'list'; from: string; messageId: string; id: string; title: string; profileName?: string }
+  | { kind: 'welcome'; from: string; messageId: string; profileName?: string }
   | { kind: 'unsupported'; from: string; messageId: string; rawType: string; profileName?: string };
 
 export interface ReplyButtonOption {

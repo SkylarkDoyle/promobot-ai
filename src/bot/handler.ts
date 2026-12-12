@@ -74,6 +74,13 @@ export class BotHandler {
     const phone = event.from;
     let session = (await this.deps.sessions.get(phone)) ?? createEmptySession(phone);
 
+    if (event.kind === 'welcome') {
+      session = createEmptySession(phone);
+      await this.deps.sessions.set(session);
+      await this.routeToMenuOrOnboarding(phone, session, event.profileName);
+      return;
+    }
+
     // Global Slash Commands & Icebreakers
     if (event.kind === 'text') {
       const normalized = event.text.trim().toLowerCase();

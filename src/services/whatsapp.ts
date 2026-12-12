@@ -106,6 +106,31 @@ export class WhatsAppClient {
     });
   }
 
+  async sendCtaUrlButton(
+    to: string,
+    bodyText: string,
+    buttonLabel: string,
+    url: string,
+    footerText?: string
+  ): Promise<void> {
+    await this.postMessage({
+      to,
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url',
+        body: { text: bodyText },
+        ...(footerText ? { footer: { text: footerText.slice(0, 60) } } : {}),
+        action: {
+          name: 'cta_url',
+          parameters: {
+            display_text: buttonLabel.slice(0, 20),
+            url,
+          },
+        },
+      },
+    });
+  }
+
   /**
    * Downloads media from Meta's Graph API by media ID.
    */

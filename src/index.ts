@@ -9,6 +9,7 @@ import { mediaStorage } from './store/mediaStorage.js';
 import { createProfileStore } from './store/profileStore.js';
 import { createSessionStore } from './store/sessionStore.js';
 import { openPromoBotDb } from './store/sqlite.js';
+import { registerShareRoutes } from './webhook/shareRoutes.js';
 import { registerWebhookRoutes } from './webhook/routes.js';
 
 async function main() {
@@ -39,6 +40,7 @@ async function main() {
     logoStorage: config.R2_ENABLED ? 'cloudflare-r2' : 'local',
   }));
 
+  registerShareRoutes(app);
   registerWebhookRoutes(app, {
     onEvents: (events) => botHandler.handleEvents(events),
   });

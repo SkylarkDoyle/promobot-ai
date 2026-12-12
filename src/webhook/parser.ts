@@ -60,6 +60,13 @@ export function parseWebhookEvents(payload: WhatsAppWebhookPayload): ParsedIncom
               profileName,
             });
           }
+        } else if (msg.type === 'request_welcome') {
+          events.push({
+            kind: 'welcome',
+            from: msg.from,
+            messageId: msg.id,
+            profileName,
+          });
         } else {
           events.push({
             kind: 'unsupported',

@@ -11,6 +11,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default('0.0.0.0'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PUBLIC_BASE_URL: optionalStr,
+  RENDER_EXTERNAL_URL: optionalStr,
 
   WHATSAPP_API_VERSION: z.string().default('v21.0'),
   WHATSAPP_TOKEN: z.string().default(''),
@@ -59,6 +61,7 @@ export const config = {
   R2_ENABLED: Boolean(
     raw.R2_ACCOUNT_ID && raw.R2_ACCESS_KEY_ID && raw.R2_SECRET_ACCESS_KEY && raw.R2_BUCKET_NAME
   ),
+  SHARE_BASE_URL: raw.PUBLIC_BASE_URL ?? raw.RENDER_EXTERNAL_URL,
 } as const;
 
 export type AppConfig = typeof config;

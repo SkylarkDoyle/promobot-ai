@@ -14,7 +14,8 @@ export type ConversationState =
   | 'AWAITING_CUSTOM_PROMPT_TEXT'
   | 'CHOOSE_POST_FORMAT'
   | 'CHOOSE_VIDEO_DURATION'
-  | 'CHOOSE_VIDEO_AUDIO';
+  | 'CHOOSE_VIDEO_AUDIO'
+  | 'CHOOSE_VIDEO_BRANDING';
 
 export type StudioMode = 'post' | 'video';
 
@@ -37,6 +38,7 @@ export interface UserSession {
   customPrompt?: string;
   extractedDetails?: ExtractedDetails;
   videoDurationSeconds?: 5 | 10 | 15;
+  videoGenerateAudio?: boolean;
   /** Used during BRAND_SETUP multi-step or single-field edit flow */
   draftBrand?: Partial<BrandProfile>;
   editingBrandField?: 'name' | 'category' | 'phone' | 'color' | 'logo';

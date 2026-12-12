@@ -7,7 +7,7 @@ import { mediaStorage } from '../store/mediaStorage.js';
 import type { ProfileStore } from '../store/profileStore.js';
 import { DEFAULT_BRAND_PROFILE } from '../store/profileStore.js';
 import type { SessionStore } from '../store/sessionStore.js';
-import { SOCIAL_STYLE_IDS, type MediaJobPayload } from '../types/media.js';
+import { SOCIAL_STYLE_IDS, type MediaJobPayload, type VideoBrandingStyle } from '../types/media.js';
 import type { BrandProfile, UserSession } from '../types/session.js';
 import type { ParsedIncomingEvent } from '../types/whatsapp.js';
 import {
@@ -23,6 +23,7 @@ import {
   PHOTO_CONTROLS_BUTTONS,
   POST_FORMAT_BUTTONS,
   VIDEO_AUDIO_BUTTONS,
+  VIDEO_BRANDING_BUTTONS,
   VIDEO_DURATION_BUTTONS,
   WELCOME_HELP_BUTTONS,
 } from './messages.js';
@@ -208,6 +209,9 @@ export class BotHandler {
         break;
       case 'CHOOSE_VIDEO_AUDIO':
         await this.handleChooseVideoAudio(event, session);
+        break;
+      case 'CHOOSE_VIDEO_BRANDING':
+        await this.handleChooseVideoBranding(event, session);
         break;
     }
   }
@@ -893,6 +897,40 @@ export class BotHandler {
       return;
     }
 
+    session.videoGenerateAudio = event.id === BOT_ACTIONS.VID_AUDIO_AI;
+    session.state = 'CHOOSE_VIDEO_BRANDING';
+    await this.deps.sessions.set(session);
+
+    await whatsappClient.sendReplyButtons(
+      event.from,
+      'How should we add your business branding (logo & contact)?\n\n' +
+        '• *Bottom Strip (Recommended)*: Clean bar below the video\n' +
+        '• *2s End-Card*: Branded closing slide after the video\n' +
+        '• *Clean (No Bar)*: Raw video only',
+      VIDEO_BRANDING_BUTTONS
+    );
+  }
+
+  private async handleChooseVideoBranding(
+    event: ParsedIncomingEvent,
+    session: UserSession
+  ): Promise<void> {
+    const brandingMap: Record<string, VideoBrandingStyle> = {
+      [BOT_ACTIONS.VID_BRAND_STRIP]: 'strip',
+      [BOT_ACTIONS.VID_BRAND_ENDCARD]: 'endcard',
+      [BOT_ACTIONS.VID_BRAND_NONE]: 'none',
+    };
+
+    const brandingStyle = event.kind === 'button' ? brandingMap[event.id] : undefined;
+    if (!brandingStyle) {
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        'Pick a branding layout for your video (default: Bottom Strip):',
+        VIDEO_BRANDING_BUTTONS
+      );
+      return;
+    }
+
     if (session.photos.length === 0 || !session.extractedDetails) {
       session.state = 'IDLE';
       await this.deps.sessions.set(session);
@@ -903,7 +941,7 @@ export class BotHandler {
     if (!(await this.checkAndConsumeQuota(event.from, session))) return;
 
     const brand = await this.resolveBrand(event.from);
-    const generateAudio = event.id === BOT_ACTIONS.VID_AUDIO_AI;
+    const generateAudio = session.videoGenerateAudio ?? true;
     const durationSeconds = session.videoDurationSeconds ?? 5;
 
     const job: MediaJobPayload = {
@@ -912,6 +950,7 @@ export class BotHandler {
       photoPaths: [...session.photos],
       durationSeconds,
       generateAudio,
+      brandingStyle,
       details: session.extractedDetails,
       brand,
     };
@@ -919,9 +958,16 @@ export class BotHandler {
     session.state = 'IDLE';
     await this.deps.sessions.set(session);
 
+    const brandingLabel =
+      brandingStyle === 'strip'
+        ? 'Bottom Strip'
+        : brandingStyle === 'endcard'
+          ? '2s End-Card'
+          : 'Clean';
+
     await whatsappClient.sendText(
       event.from,
-      `Got it! Generating your ${durationSeconds}s AI Video (${generateAudio ? 'with AI audio' : 'no sound'})...`
+      `Got it! Generating your ${durationSeconds}s AI Video (${generateAudio ? 'with AI audio' : 'no sound'}, ${brandingLabel})...`
     );
     await this.deps.queue.enqueue(job);
   }

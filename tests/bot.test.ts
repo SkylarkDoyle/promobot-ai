@@ -157,15 +157,17 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
 
     const noVo = await fallback('2019 Lexus RX 350, Lekki', 'Apex Autos', 'no price tag, sunset beach');
     assert.equal(noVo.visual_preferences.showPrice, false);
+    assert.equal(noVo.visual_preferences.showPhone, true);
     assert.equal(noVo.visual_preferences.includeVoiceover, false);
     assert.equal(noVo.visual_preferences.logoPosition, 'top-right');
 
     const withVo = await fallback(
       '2019 Lexus RX 350, 42M, Lekki',
       'Apex Autos',
-      'logo top-left, add voiceover'
+      'logo top-left, no phone, add voiceover'
     );
     assert.equal(withVo.visual_preferences.logoPosition, 'top-left');
+    assert.equal(withVo.visual_preferences.showPhone, false);
     assert.equal(withVo.visual_preferences.includeVoiceover, true);
     assert.ok(withVo.visual_preferences.voiceoverScript.includes('2019 Lexus RX 350'));
   });
@@ -252,6 +254,11 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
     await handler.handleEvents([
       { kind: 'button', from: phone, messageId: 'm16', id: BOT_ACTIONS.VID_AUDIO_AI, title: 'AI Audio' },
     ]);
+    assert.equal((await sessions.get(phone))?.state, 'CHOOSE_VIDEO_BRANDING');
+
+    await handler.handleEvents([
+      { kind: 'button', from: phone, messageId: 'm17', id: BOT_ACTIONS.VID_BRAND_STRIP, title: 'Bottom Strip' },
+    ]);
 
     assert.equal(enqueued.length, 1);
     assert.equal(enqueued[0].type, 'ai-video');
@@ -259,6 +266,7 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
       assert.equal(enqueued[0].photoPaths.length, 3);
       assert.equal(enqueued[0].durationSeconds, 15);
       assert.equal(enqueued[0].generateAudio, true);
+      assert.equal(enqueued[0].brandingStyle, 'strip');
       assert.equal(enqueued[0].details.visual_preferences.showPrice, false);
     }
 

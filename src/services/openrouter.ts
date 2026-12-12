@@ -9,6 +9,28 @@ import {
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
+const HEX_COLOR_NAMES: Record<string, string> = {
+  '#D4AF37': 'warm metallic gold',
+  '#2563EB': 'royal blue',
+  '#DC2626': 'crimson red',
+  '#059669': 'emerald green',
+  '#111827': 'sleek jet black',
+  '#EA580C': 'vibrant coral orange',
+  '#7C3AED': 'royal purple',
+  '#0D9488': 'modern teal',
+  '#DB2777': 'stylish rose pink',
+  '#1E3A8A': 'classic navy blue',
+};
+
+function describeColorName(hexOrName?: string): string | undefined {
+  if (!hexOrName) return undefined;
+  const upper = hexOrName.trim().toUpperCase();
+  if (HEX_COLOR_NAMES[upper]) return HEX_COLOR_NAMES[upper];
+  // Never pass raw #HEX strings into image/video prompts so models don't render them as text
+  if (upper.startsWith('#')) return 'refined brand accent';
+  return hexOrName;
+}
+
 const EXTRACTION_SYSTEM_PROMPT = `You are a creative director and copywriter for local businesses (car dealers, real estate agents, contractors, retail).
 Extract structured listing details from the user's raw message, parse any custom visual/video preferences, write a subtle 9:16 camera motion plan, AND write 4 distinct, category-appropriate social media art-direction briefs.
 
@@ -32,6 +54,7 @@ Return ONLY valid JSON matching this exact schema:
   "video_walkaround_prompt": "Stabilized 9:16 walkaround camera plan tailored to this item (e.g., smooth front three-quarter push-in sweeping along the side profile and showroom reflections)",
   "visual_preferences": {
     "showPrice": true,
+    "showPhone": true,
     "includeLogo": true,
     "logoPosition": "top-left | top-right | bottom-left | bottom-right | auto",
     "includeVoiceover": false,
@@ -132,6 +155,7 @@ export class OpenRouterService {
                     additionalProperties: false,
                     properties: {
                       showPrice: { type: 'boolean' },
+                      showPhone: { type: 'boolean' },
                       includeLogo: { type: 'boolean' },
                       logoPosition: {
                         type: 'string',
@@ -144,6 +168,7 @@ export class OpenRouterService {
                     },
                     required: [
                       'showPrice',
+                      'showPhone',
                       'includeLogo',
                       'logoPosition',
                       'includeVoiceover',
@@ -234,6 +259,9 @@ export class OpenRouterService {
 
     const combined = `${rawText} ${customPrompt ?? ''}`;
     const showPrice = !/\b(no price|without price|hide price|no price tag)\b/i.test(combined);
+    const showPhone = !/\b(no phone|without phone|hide phone|no contact|hide number|no number)\b/i.test(
+      combined
+    );
     const includeLogo = !/\b(no logo|without logo|hide logo)\b/i.test(combined);
 
     let logoPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'auto' = 'top-right';
@@ -265,6 +293,7 @@ export class OpenRouterService {
         'Smooth stabilized gimbal walkaround glide from hero three-quarter angle across side details with crisp studio reflections.',
       visual_preferences: {
         showPrice,
+        showPhone,
         includeLogo,
         logoPosition,
         includeVoiceover,
@@ -352,8 +381,9 @@ export class OpenRouterService {
 
     const prefs = input.details.visual_preferences;
     const logoCorner = prefs.logoPosition === 'auto' ? 'top-right' : prefs.logoPosition;
-    const accentInstruction = input.brand.accentColor
-      ? `Use brand accent color ${input.brand.accentColor} for subtle highlights or badge accents.`
+    const colorName = describeColorName(input.brand.accentColor);
+    const accentInstruction = colorName
+      ? `Use ${colorName} tones for subtle visual highlights or badge accents.`
       : `Choose a cohesive, high-contrast luxury color palette that complements the subject.`;
 
     const prompt = [
@@ -370,9 +400,12 @@ export class OpenRouterService {
       prefs.showPrice
         ? `- Price callout: "${input.details.price}"`
         : `- DO NOT include any price tag, price badge, or currency numbers anywhere on the image.`,
+      prefs.showPhone && input.brand.displayPhone
+        ? `- Contact phone: "${input.brand.displayPhone}"`
+        : `- DO NOT include any phone number or contact number on the image.`,
       input.details.location ? `- Location tag: "${input.details.location}"` : '',
       `- Brand name: "${input.brand.businessName}"`,
-      `Keep text minimal, sharp, properly spelled, and well-spaced so the subject remains the hero.`,
+      `CRITICAL TEXT RULE: NEVER render or write any hex color codes (such as #D4AF37 or #000000) or CSS color strings anywhere on the image. Keep text minimal, sharp, properly spelled, and well-spaced so the subject remains the hero.`,
     ]
       .filter(Boolean)
       .join('\n');

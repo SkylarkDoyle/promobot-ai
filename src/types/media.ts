@@ -19,6 +19,7 @@ export type SocialCreativeBrief = z.infer<typeof SocialCreativeBriefSchema>;
 
 export const VisualPreferencesSchema = z.object({
   showPrice: z.boolean().default(true),
+  showPhone: z.boolean().default(true),
   includeLogo: z.boolean().default(true),
   logoPosition: z
     .enum(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'auto'])
@@ -42,6 +43,7 @@ export const ExtractedDetailsSchema = z.object({
   video_walkaround_prompt: z.string().max(500).default(''),
   visual_preferences: VisualPreferencesSchema.default({
     showPrice: true,
+    showPhone: true,
     includeLogo: true,
     logoPosition: 'top-right',
     includeVoiceover: false,
@@ -69,12 +71,15 @@ export interface SocialPackJobPayload {
   };
 }
 
+export type VideoBrandingStyle = 'strip' | 'endcard' | 'none';
+
 export interface AiVideoJobPayload {
   type: 'ai-video';
   phone: string;
   photoPaths: string[]; // 1 to 5 images of the same subject
   durationSeconds: 5 | 10 | 15;
   generateAudio: boolean;
+  brandingStyle: VideoBrandingStyle;
   details: ExtractedDetails;
   brand: {
     businessName: string;

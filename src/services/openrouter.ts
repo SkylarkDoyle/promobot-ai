@@ -316,7 +316,8 @@ export class OpenRouterService {
       throw new Error('OPENROUTER_API_KEY is required for image generation');
     }
 
-    const normalizedBuf = await sharp(input.photoPath)
+    const rawPhoto = await mediaStorage.readMedia(input.photoPath);
+    const normalizedBuf = await sharp(rawPhoto)
       .rotate()
       .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 90 })
@@ -416,7 +417,8 @@ export class OpenRouterService {
    * its aspect ratio, color, or adding artificial borders/blurs.
    */
   private async encodeReferenceImage(photoPath: string): Promise<string> {
-    const outBuf = await sharp(photoPath)
+    const rawPhoto = await mediaStorage.readMedia(photoPath);
+    const outBuf = await sharp(rawPhoto)
       .rotate()
       .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 92 })

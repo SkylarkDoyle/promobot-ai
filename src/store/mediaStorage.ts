@@ -6,7 +6,9 @@ import { config } from '../config.js';
 
 export interface MediaStorage {
   saveBuffer(subdir: string, ext: string, data: Buffer): Promise<string>;
+  saveUpload(ext: string, data: Buffer): Promise<string>;
   saveLogo(ext: string, data: Buffer): Promise<string>;
+  readMedia(ref: string): Promise<Buffer>;
   readLogo(logoRef: string): Promise<Buffer>;
   getOutputPath(subdir: string, filename: string): Promise<string>;
   cleanupTempMedia(ttlHours?: number): Promise<number>;
@@ -36,7 +38,7 @@ export class HybridMediaStorage implements MediaStorage {
   }
 
   /**
-   * Saves temporary media (uploads/outputs) on local disk.
+   * Saves a buffer to local disk.
    */
   async saveBuffer(subdir: string, ext: string, data: Buffer): Promise<string> {
     const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
@@ -48,33 +50,52 @@ export class HybridMediaStorage implements MediaStorage {
     return fullPath;
   }
 
+  private async putR2(prefix: string, ext: string, data: Buffer): Promise<string> {
+    if (!this.s3 || !config.R2_BUCKET_NAME) {
+      throw new Error('R2 is not configured');
+    }
+    const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
+    const key = `${prefix}/${Date.now()}-${crypto.randomBytes(4).toString('hex')}${cleanExt}`;
+    const contentType =
+      cleanExt === '.png' ? 'image/png' : cleanExt === '.mp4' ? 'video/mp4' : 'image/jpeg';
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: config.R2_BUCKET_NAME,
+        Key: key,
+        Body: data,
+        ContentType: contentType,
+      })
+    );
+    return `r2://${key}`;
+  }
+
+  /**
+   * Saves user-uploaded photos to Cloudflare R2 when configured (survives Render hibernation/restarts),
+   * or local storage/uploads/ otherwise.
+   */
+  async saveUpload(ext: string, data: Buffer): Promise<string> {
+    if (this.s3 && config.R2_BUCKET_NAME) {
+      return this.putR2('uploads', ext, data);
+    }
+    return this.saveBuffer('uploads', ext, data);
+  }
+
   /**
    * Saves permanent brand logos to Cloudflare R2 when configured, or local storage/logos/ otherwise.
    */
   async saveLogo(ext: string, data: Buffer): Promise<string> {
-    const cleanExt = ext.startsWith('.') ? ext : `.${ext}`;
     if (this.s3 && config.R2_BUCKET_NAME) {
-      const key = `logos/${Date.now()}-${crypto.randomBytes(4).toString('hex')}${cleanExt}`;
-      const contentType = cleanExt === '.png' ? 'image/png' : 'image/jpeg';
-      await this.s3.send(
-        new PutObjectCommand({
-          Bucket: config.R2_BUCKET_NAME,
-          Key: key,
-          Body: data,
-          ContentType: contentType,
-        })
-      );
-      return `r2://${key}`;
+      return this.putR2('logos', ext, data);
     }
-    return this.saveBuffer('logos', cleanExt, data);
+    return this.saveBuffer('logos', ext, data);
   }
 
-  async readLogo(logoRef: string): Promise<Buffer> {
-    if (logoRef.startsWith('r2://')) {
+  async readMedia(ref: string): Promise<Buffer> {
+    if (ref.startsWith('r2://')) {
       if (!this.s3 || !config.R2_BUCKET_NAME) {
-        throw new Error('R2 logo referenced but R2 is not configured');
+        throw new Error('R2 media referenced but R2 is not configured');
       }
-      const key = logoRef.slice('r2://'.length);
+      const key = ref.slice('r2://'.length);
       const res = await this.s3.send(
         new GetObjectCommand({ Bucket: config.R2_BUCKET_NAME, Key: key })
       );
@@ -82,7 +103,11 @@ export class HybridMediaStorage implements MediaStorage {
       const bytes = await res.Body.transformToByteArray();
       return Buffer.from(bytes);
     }
-    return fs.readFile(logoRef);
+    return fs.readFile(ref);
+  }
+
+  async readLogo(logoRef: string): Promise<Buffer> {
+    return this.readMedia(logoRef);
   }
 
   async getOutputPath(subdir: string, filename: string): Promise<string> {

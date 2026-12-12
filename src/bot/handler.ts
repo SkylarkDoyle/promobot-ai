@@ -289,7 +289,7 @@ export class BotHandler {
     if (subdir === 'logos') {
       return mediaStorage.saveLogo(ext, buffer);
     }
-    return mediaStorage.saveBuffer(subdir, ext, buffer);
+    return mediaStorage.saveUpload(ext, buffer);
   }
 
   private async handleIdle(event: ParsedIncomingEvent, session: UserSession): Promise<void> {

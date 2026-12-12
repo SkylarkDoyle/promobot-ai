@@ -11,6 +11,7 @@ import { SOCIAL_STYLE_IDS, type MediaJobPayload } from '../types/media.js';
 import type { BrandProfile, UserSession } from '../types/session.js';
 import type { ParsedIncomingEvent } from '../types/whatsapp.js';
 import {
+  BACK_TO_MENU_BUTTONS,
   BOT_ACTIONS,
   BRAND_COLOR_LIST_SECTIONS,
   BRAND_COLOR_MAP,
@@ -23,6 +24,7 @@ import {
   POST_FORMAT_BUTTONS,
   VIDEO_AUDIO_BUTTONS,
   VIDEO_DURATION_BUTTONS,
+  WELCOME_HELP_BUTTONS,
 } from './messages.js';
 
 export interface BotHandlerDeps {
@@ -129,6 +131,11 @@ export class BotHandler {
 
     // Global button shortcuts
     if (event.kind === 'button') {
+      if (event.id === BOT_ACTIONS.HELP) {
+        await whatsappClient.sendReplyButtons(phone, HELP_TEXT, BACK_TO_MENU_BUTTONS);
+        return;
+      }
+
       if (event.id === BOT_ACTIONS.MENU || event.id === BOT_ACTIONS.CANCEL) {
         session = createEmptySession(phone);
         await this.deps.sessions.set(session);
@@ -218,15 +225,17 @@ export class BotHandler {
     await this.deps.sessions.set(session);
 
     const greeting = name ? `Welcome ${name}! ` : 'Welcome! ';
-    await whatsappClient.sendText(
+    await whatsappClient.sendReplyButtons(
       phone,
       `${greeting}I’m *PromoBot* by NuskAI, your pocket AI creative studio.\n\n` +
         `Here’s what I do for your business:\n` +
         `• Turn raw phone photos into scroll-stopping social media posts\n` +
         `• Write ready-to-paste Instagram & WhatsApp captions\n` +
         `• Animate 1–5 photos into 5–15s promo videos with AI audio\n\n` +
+        `Quick commands anytime: */brand*, */post*, */video*, */help*, */menu*\n\n` +
         `Let’s set up your *Business Profile* first (takes 30 seconds) so every post matches your brand.\n\n` +
-        `1️⃣ What is your *Business Name*? (e.g., _Apex Autos Lekki_)`
+        `1️⃣ What is your *Business Name*? (e.g., _Apex Autos Lekki_)`,
+      WELCOME_HELP_BUTTONS
     );
   }
 
@@ -234,9 +243,10 @@ export class BotHandler {
     const greeting = name ? `Hi ${name}! ` : 'Hi! ';
     await whatsappClient.sendReplyButtons(
       phone,
-      `${greeting}Welcome back to *PromoBot*.\nWhat would you like to create today?`,
+      `${greeting}Welcome back to *PromoBot*.\nWhat would you like to create today?\n\n` +
+        `Commands: */post* · */video* · */brand* · */help* · */reset*`,
       MAIN_MENU_BUTTONS,
-      'Type /menu or /help anytime'
+      'Tap a button or type a /command'
     );
   }
 

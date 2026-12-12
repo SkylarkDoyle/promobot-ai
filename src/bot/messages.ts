@@ -4,6 +4,7 @@ export const BOT_ACTIONS = {
   POST: 'action_post',
   VIDEO: 'action_video',
   BRAND: 'action_brand',
+  HELP: 'action_help',
   MENU: 'action_menu',
   CANCEL: 'action_cancel',
   PHOTOS_DONE: 'photos_done',
@@ -42,6 +43,14 @@ export const MAIN_MENU_BUTTONS: ReplyButtonOption[] = [
   { id: BOT_ACTIONS.POST, title: 'Create Social Post' },
   { id: BOT_ACTIONS.VIDEO, title: 'Create AI Video' },
   { id: BOT_ACTIONS.BRAND, title: 'Brand Profile' },
+];
+
+export const BACK_TO_MENU_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.MENU, title: 'Main Menu' },
+];
+
+export const WELCOME_HELP_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.HELP, title: 'Help & Commands' },
 ];
 
 export const BRAND_COLOR_LIST_SECTIONS: ListSection[] = [

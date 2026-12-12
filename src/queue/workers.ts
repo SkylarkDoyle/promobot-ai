@@ -43,7 +43,7 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       const prefs = job.details.visual_preferences;
       const walkaroundPlan =
         job.details.video_walkaround_prompt ||
-        'Smooth, stabilized gimbal walkaround glide from a front three-quarter angle across the side profile with clean showroom reflections and natural depth of field.';
+        'Gentle, stabilized cinematic slow push-in and subtle camera pan with natural reflections.';
 
       let audioInstruction = '';
       if (job.generateAudio) {
@@ -54,12 +54,12 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       }
 
       const prompt = [
-        `Vertical 9:16 professional commercial walkaround showcase of ${job.details.headline}.`,
-        `SUBJECT LOCK: Keep the exact subject from the reference photo(s) 100% faithful in model, color, and proportions—do NOT morph or swap it.`,
+        `Vertical 9:16 commercial showcase video of ${job.details.headline}.`,
+        `STRICT REFERENCE FIDELITY: Keep the exact subject(s) from the reference image(s) 100% unchanged—exact same model, paint color, shape, and physical details. Do NOT alter, morph, recolor, or add/remove features on the subject.`,
         job.photoPaths.length > 1
-          ? `Transition seamlessly across the provided reference angles of the exact same subject.`
+          ? `Smoothly transition across the provided reference photos without modifying any image.`
           : '',
-        `Camera & lighting: ${walkaroundPlan}`,
+        `Motion: ${walkaroundPlan}`,
         prefs.customVideoDirective ? `User custom motion/style: ${prefs.customVideoDirective}` : '',
         `No text overlays or watermarks.`,
         audioInstruction,

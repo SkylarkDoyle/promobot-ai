@@ -10,7 +10,10 @@ import {
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
 const EXTRACTION_SYSTEM_PROMPT = `You are a creative director and copywriter for local businesses (car dealers, real estate agents, contractors, retail).
-Extract structured listing details from the user's raw message, parse any custom visual/video preferences, write a 9:16 video walkaround camera plan, AND write 4 distinct, category-appropriate social media art-direction briefs.
+Extract structured listing details from the user's raw message, parse any custom visual/video preferences, write a subtle 9:16 camera motion plan, AND write 4 distinct, category-appropriate social media art-direction briefs.
+
+CRITICAL ART-DIRECTION RULE:
+- "creative_briefs[*].artDirection" must ONLY describe the background setting, lighting mood, and graphic typography layout—NEVER ask to change the subject's camera angle, perspective, or paint/material color.
 
 Voiceover rule:
 - "includeVoiceover" MUST be false by default.
@@ -353,8 +356,8 @@ export class OpenRouterService {
       : `Choose a cohesive, high-contrast luxury color palette that complements the subject.`;
 
     const prompt = [
-      `Design a polished, agency-grade social media marketing graphic for "${input.brand.businessName}".`,
-      `SUBJECT LOCK (CRITICAL): Preserve the exact subject/vehicle/property/product from Reference Image 1 with 100% fidelity—same make/model, body shape, grille, wheels, paint color, and proportions. Do NOT swap the model, change its color, distort geometry, or invent a different object. Only upgrade lighting, clean up clutter, enhance reflections, and compose a professional graphic layout around it.`,
+      `Create a polished, agency-grade social media marketing graphic for "${input.brand.businessName}".`,
+      `STRICT SUBJECT & ANGLE LOCK (CRITICAL): Keep the EXACT subject from Reference Image 1 in its EXACT original camera angle, perspective, proportions, paint/material color, and physical details. NEVER rotate the subject, NEVER change the camera angle, NEVER recolor or repaint it, and NEVER swap or alter the car/building/product. Only enhance the background environment behind it, ground shadows, and graphic typography layout.`,
       hasLogoRef
         ? `LOGO PLACEMENT: Place Reference Image 2 as a SMALL, subtle corner brand logo badge (roughly 8–10% of image width) neatly anchored in the ${logoCorner} corner with comfortable margin, never oversized and never overlapping the main subject or headline. Reproduce the logo faithfully.`
         : '',
@@ -409,38 +412,15 @@ export class OpenRouterService {
   }
 
   /**
-   * Normalizes a photo into a 9:16 (720x1280) frame without cropping off horizontal subjects.
+   * Encodes the exact original reference image (EXIF-rotated, max 1536px) without altering
+   * its aspect ratio, color, or adding artificial borders/blurs.
    */
-  private async prepareVerticalVideoFrame(photoPath: string): Promise<string> {
-    const meta = await sharp(photoPath).rotate().metadata();
-    const isPortrait = (meta.height ?? 0) >= (meta.width ?? 0);
-
-    let outBuf: Buffer;
-    if (isPortrait) {
-      outBuf = await sharp(photoPath)
-        .rotate()
-        .resize(720, 1280, { fit: 'cover', position: 'centre' })
-        .jpeg({ quality: 90 })
-        .toBuffer();
-    } else {
-      // Blurred dark ambient background + sharp uncropped subject centered
-      const bgBuf = await sharp(photoPath)
-        .rotate()
-        .resize(720, 1280, { fit: 'cover', position: 'centre' })
-        .blur(28)
-        .modulate({ brightness: 0.38 })
-        .toBuffer();
-
-      const fgBuf = await sharp(photoPath)
-        .rotate()
-        .resize(720, 960, { fit: 'inside', withoutEnlargement: true })
-        .toBuffer();
-
-      outBuf = await sharp(bgBuf)
-        .composite([{ input: fgBuf, gravity: 'center' }])
-        .jpeg({ quality: 90 })
-        .toBuffer();
-    }
+  private async encodeReferenceImage(photoPath: string): Promise<string> {
+    const outBuf = await sharp(photoPath)
+      .rotate()
+      .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 92 })
+      .toBuffer();
 
     return `data:image/jpeg;base64,${outBuf.toString('base64')}`;
   }
@@ -473,7 +453,7 @@ export class OpenRouterService {
     const timeoutMs = options.timeoutMs ?? 6 * 60_000;
 
     const dataUris = await Promise.all(
-      photoPaths.slice(0, 5).map((p) => this.prepareVerticalVideoFrame(p))
+      photoPaths.slice(0, 5).map((p) => this.encodeReferenceImage(p))
     );
 
     const basePayload: Record<string, unknown> = {

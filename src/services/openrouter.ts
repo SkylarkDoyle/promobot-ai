@@ -51,7 +51,7 @@ Return ONLY valid JSON matching this exact schema:
   "location": "City/neighborhood if mentioned, else empty string",
   "cta": "Short call to action, e.g. DM or Call to Inspect",
   "social_caption": "Engaging Instagram/WhatsApp caption with specs, phone/CTA, and 3-5 hashtags",
-  "video_walkaround_prompt": "Stabilized 9:16 walkaround camera plan tailored to this item (e.g., smooth front three-quarter push-in sweeping along the side profile and showroom reflections)",
+  "video_walkaround_prompt": "Natural handheld-stabilized 9:16 smartphone walkaround camera plan filmed on-site in the photo's real location (e.g., slow walk from the front three-quarter angle along the side profile, keeping natural daylight and real surroundings)",
   "visual_preferences": {
     "showPrice": true,
     "showPhone": true,
@@ -290,7 +290,7 @@ export class OpenRouterService {
       cta: 'DM or Call to Book Inspection',
       social_caption: `${headline}${showPrice ? ` — ${pricePart}` : ''}${businessName ? ` | ${businessName}` : ''}. Send us a DM today!`,
       video_walkaround_prompt:
-        'Smooth stabilized gimbal walkaround glide from hero three-quarter angle across side details with crisp studio reflections.',
+        'Natural handheld-stabilized smartphone walkaround moving smoothly from the front three-quarter angle along the side details in the real-world setting.',
       visual_preferences: {
         showPrice,
         showPhone,

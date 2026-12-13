@@ -81,7 +81,7 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       const prefs = job.details.visual_preferences;
       const walkaroundPlan =
         job.details.video_walkaround_prompt ||
-        'Gentle, stabilized cinematic slow push-in and subtle camera pan with natural reflections.';
+        'Natural handheld-stabilized smartphone walkaround moving smoothly around the subject in its real-world setting.';
 
       let audioInstruction = '';
       if (job.generateAudio) {
@@ -92,12 +92,13 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       }
 
       const prompt = [
-        `Vertical 9:16 commercial showcase video of ${job.details.headline}.`,
+        `Authentic 9:16 handheld-stabilized smartphone walkaround video of ${job.details.headline}, filmed on-site by a person holding a phone in the exact real-world environment shown in the reference photo(s).`,
+        `REALISTIC PHONE FOOTAGE STYLE: Keep natural daylight/lighting, real ground, sky, and surroundings from the reference image(s). Do NOT turn this into a glossy studio commercial, showroom ad, or CGI render.`,
         `STRICT REFERENCE FIDELITY: Keep the exact subject(s) from the reference image(s) 100% unchanged—exact same model, paint color, shape, and physical details. Do NOT alter, morph, recolor, or add/remove features on the subject.`,
         job.photoPaths.length > 1
-          ? `Smoothly transition across the provided reference photos without modifying any image.`
+          ? `MULTI-ANGLE CONTINUITY: Reference all ${job.photoPaths.length} provided photos as real angles of the exact same subject, transitioning naturally as one continuous smartphone walkaround recording.`
           : '',
-        `Motion: ${walkaroundPlan}`,
+        `Camera motion: ${walkaroundPlan}`,
         prefs.customVideoDirective ? `User custom motion/style: ${prefs.customVideoDirective}` : '',
         `No text overlays, hex color codes, or watermarks.`,
         audioInstruction,

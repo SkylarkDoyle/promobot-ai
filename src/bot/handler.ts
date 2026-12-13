@@ -152,12 +152,12 @@ export class BotHandler {
 
       if (event.id === BOT_ACTIONS.RETRY_POST) {
         if (session.photos.length > 0 && session.extractedDetails) {
-          session.state = 'CHOOSE_POST_FORMAT';
+          session.state = 'AWAITING_CUSTOM_PROMPT_CHOICE';
           await this.deps.sessions.set(session);
           await whatsappClient.sendReplyButtons(
             phone,
-            'Pick how you want to regenerate this post:',
-            POST_FORMAT_BUTTONS
+            'Before regenerating, would you like to add or update custom instructions (e.g. _"no price tag"_, _"sunset background"_, _"slow camera orbit"_) or continue with your current settings?',
+            CUSTOM_PROMPT_CHOICE_BUTTONS
           );
           return;
         }
@@ -225,6 +225,14 @@ export class BotHandler {
     await this.sendMainMenu(phone, name);
   }
 
+  private async getCreditLine(phone: string): Promise<string> {
+    if (!this.deps.guards) {
+      return `🎟️ *Daily Credits:* ${config.DAILY_GENERATION_LIMIT} / ${config.DAILY_GENERATION_LIMIT} remaining today`;
+    }
+    const q = await this.deps.guards.getRemainingQuota(phone, config.DAILY_GENERATION_LIMIT);
+    return `🎟️ *Daily Credits:* ${q.remaining} / ${q.limit} remaining today`;
+  }
+
   private async startOnboarding(phone: string, session: UserSession, name?: string): Promise<void> {
     session.state = 'BRAND_SETUP_NAME';
     session.draftBrand = {};
@@ -232,6 +240,7 @@ export class BotHandler {
     await this.deps.sessions.set(session);
 
     const greeting = name ? `Welcome ${name}! ` : 'Welcome! ';
+    const creditLine = await this.getCreditLine(phone);
     await whatsappClient.sendReplyButtons(
       phone,
       `${greeting}I’m *PromoBot* by NuskAI, your pocket AI creative studio.\n\n` +
@@ -239,6 +248,7 @@ export class BotHandler {
         `• Turn raw phone photos into scroll-stopping social media posts\n` +
         `• Write ready-to-paste Instagram & WhatsApp captions\n` +
         `• Animate 1–5 photos into 5–15s promo videos with AI audio\n\n` +
+        `${creditLine}\n` +
         `Quick commands anytime: */brand*, */post*, */video*, */help*, */menu*\n\n` +
         `Let’s set up your *Business Profile* first (takes 30 seconds) so every post matches your brand.\n\n` +
         `1️⃣ What is your *Business Name*? (e.g., _Apex Autos Lekki_)`,
@@ -250,9 +260,11 @@ export class BotHandler {
 
   private async sendMainMenu(phone: string, name?: string): Promise<void> {
     const greeting = name ? `Hi ${name}! ` : 'Hi! ';
+    const creditLine = await this.getCreditLine(phone);
     await whatsappClient.sendReplyButtons(
       phone,
       `${greeting}Welcome back to *PromoBot*.\nWhat would you like to create today?\n\n` +
+        `${creditLine}\n` +
         `Commands: */post* · */video* · */brand* · */help* · */reset*`,
       MAIN_MENU_BUTTONS,
       'Tap a button or type a /command',
@@ -764,19 +776,40 @@ export class BotHandler {
     };
   }
 
-  private async checkAndConsumeQuota(phone: string, session: UserSession): Promise<boolean> {
-    if (!this.deps.guards) return true;
-    const quota = await this.deps.guards.consumeDailyQuota(phone, config.DAILY_GENERATION_LIMIT);
-    if (!quota.allowed) {
-      session.state = 'IDLE';
-      await this.deps.sessions.set(session);
-      await whatsappClient.sendText(
-        phone,
-        `You’ve reached today’s limit (${config.DAILY_GENERATION_LIMIT} generations). Your quota resets tomorrow! Type *menu* anytime.`
-      );
-      return false;
+  private async checkAndConsumeQuota(
+    phone: string,
+    session: UserSession,
+    cost: number
+  ): Promise<{ allowed: boolean; remaining: number }> {
+    if (!this.deps.guards) {
+      return { allowed: true, remaining: config.DAILY_GENERATION_LIMIT };
     }
-    return true;
+    const quota = await this.deps.guards.consumeDailyQuota(
+      phone,
+      config.DAILY_GENERATION_LIMIT,
+      cost
+    );
+    if (!quota.allowed) {
+      if (quota.remaining > 0) {
+        session.state = 'CHOOSE_POST_FORMAT';
+        await this.deps.sessions.set(session);
+        await whatsappClient.sendReplyButtons(
+          phone,
+          `You have *${quota.remaining} credit${quota.remaining === 1 ? '' : 's'}* left today, which isn’t enough for this option (*${cost} credits*).\n\n` +
+            `Pick *1 Quick Post* (1 credit) or wait until tomorrow when your ${config.DAILY_GENERATION_LIMIT} daily credits reset.`,
+          POST_FORMAT_BUTTONS
+        );
+      } else {
+        session.state = 'IDLE';
+        await this.deps.sessions.set(session);
+        await whatsappClient.sendText(
+          phone,
+          `You’ve used all *${config.DAILY_GENERATION_LIMIT} daily credits* for today. Your credits reset tomorrow! Type *menu* anytime.`
+        );
+      }
+      return { allowed: false, remaining: quota.remaining };
+    }
+    return { allowed: true, remaining: quota.remaining };
   }
 
   private async handleChoosePostFormat(
@@ -815,7 +848,9 @@ export class BotHandler {
       return;
     }
 
-    if (!(await this.checkAndConsumeQuota(event.from, session))) return;
+    const creditCost = event.id === BOT_ACTIONS.POST_PACK_4 ? 4 : 1;
+    const quota = await this.checkAndConsumeQuota(event.from, session, creditCost);
+    if (!quota.allowed) return;
 
     const brand = await this.resolveBrand(event.from);
     const job: MediaJobPayload =
@@ -826,6 +861,7 @@ export class BotHandler {
             photoPath: session.photos[0],
             styleIds: [...SOCIAL_STYLE_IDS],
             details: session.extractedDetails,
+            remainingCredits: quota.remaining,
             brand,
           }
         : {
@@ -834,13 +870,14 @@ export class BotHandler {
             photoPath: session.photos[0],
             styleIds: ['clean_showcase'],
             details: session.extractedDetails,
+            remainingCredits: quota.remaining,
             brand,
           };
 
     const ackText =
       event.id === BOT_ACTIONS.POST_PACK_4
-        ? 'Got it! Generating 4 social media post options for you...'
-        : 'Got it! Generating your social media post...';
+        ? `Got it! Generating 4 social media post options for you... (-4 credits, ${quota.remaining} left today)`
+        : `Got it! Generating your social media post... (-1 credit, ${quota.remaining} left today)`;
 
     session.state = 'IDLE';
     await this.deps.sessions.set(session);
@@ -903,11 +940,13 @@ export class BotHandler {
       return;
     }
 
-    if (!(await this.checkAndConsumeQuota(event.from, session))) return;
+    const durationSeconds = session.videoDurationSeconds ?? 5;
+    const videoCreditCost = durationSeconds === 15 ? 7 : durationSeconds === 10 ? 5 : 3;
+    const quota = await this.checkAndConsumeQuota(event.from, session, videoCreditCost);
+    if (!quota.allowed) return;
 
     const brand = await this.resolveBrand(event.from);
     const generateAudio = event.id === BOT_ACTIONS.VID_AUDIO_AI;
-    const durationSeconds = session.videoDurationSeconds ?? 5;
 
     const job: MediaJobPayload = {
       type: 'ai-video',
@@ -916,6 +955,7 @@ export class BotHandler {
       durationSeconds,
       generateAudio,
       details: session.extractedDetails,
+      remainingCredits: quota.remaining,
       brand,
     };
 
@@ -924,7 +964,7 @@ export class BotHandler {
 
     await whatsappClient.sendText(
       event.from,
-      `Got it! Generating your ${durationSeconds}s AI Video (${generateAudio ? 'with AI audio' : 'no sound'})...`
+      `Got it! Generating your ${durationSeconds}s AI Video (${generateAudio ? 'with AI audio' : 'no sound'})... (-${videoCreditCost} credits, ${quota.remaining} left today)`
     );
     await this.deps.queue.enqueue(job);
   }

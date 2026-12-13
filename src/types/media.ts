@@ -62,6 +62,7 @@ export interface SocialPackJobPayload {
   photoPath: string;
   styleIds: SocialStyleId[];
   details: ExtractedDetails;
+  remainingCredits?: number;
   brand: {
     businessName: string;
     businessCategory: string;
@@ -78,6 +79,7 @@ export interface AiVideoJobPayload {
   durationSeconds: 5 | 10 | 15;
   generateAudio: boolean;
   details: ExtractedDetails;
+  remainingCredits?: number;
   brand: {
     businessName: string;
     businessCategory: string;

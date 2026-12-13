@@ -141,6 +141,21 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
     assert.equal(q1.allowed, true);
     assert.equal(q2.allowed, true);
     assert.equal(q3.allowed, false);
+
+    // Weighted credit check (e.g., 4 Social Posts vs 1 Quick Post)
+    const phone2 = '2348099999999';
+    assert.equal((await guards.getRemainingQuota(phone2, 5)).remaining, 5);
+    const w1 = await guards.consumeDailyQuota(phone2, 5, 4);
+    assert.equal(w1.allowed, true);
+    assert.equal(w1.remaining, 1);
+
+    const w2 = await guards.consumeDailyQuota(phone2, 5, 3);
+    assert.equal(w2.allowed, false);
+    assert.equal(w2.remaining, 1);
+
+    const w3 = await guards.consumeDailyQuota(phone2, 5, 1);
+    assert.equal(w3.allowed, true);
+    assert.equal(w3.remaining, 0);
   });
 
   it('parses "no price tag", logoPosition, and music-only vs voiceover directives in fallback extractor', async () => {

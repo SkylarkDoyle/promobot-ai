@@ -61,11 +61,17 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
         );
       }
 
+      const creditsLine =
+        typeof job.remainingCredits === 'number'
+          ? `\n\n🎟️ *Daily Credits left:* ${job.remainingCredits} / ${config.DAILY_GENERATION_LIMIT}`
+          : '';
+
       await whatsappClient.sendReplyButtons(
         job.phone,
-        shareUrl
+        (shareUrl
           ? 'Want to regenerate or create a new post?'
-          : 'Your social post(s) are ready! Forward any image above to *My Status* to post on WhatsApp Status.',
+          : 'Your social post(s) are ready! Forward any image above to *My Status* to post on WhatsApp Status.') +
+          creditsLine,
         DELIVERY_FOLLOWUP_BUTTONS
       );
       return;
@@ -126,11 +132,17 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
         );
       }
 
+      const creditsLine =
+        typeof job.remainingCredits === 'number'
+          ? `\n\n🎟️ *Daily Credits left:* ${job.remainingCredits} / ${config.DAILY_GENERATION_LIMIT}`
+          : '';
+
       await whatsappClient.sendReplyButtons(
         job.phone,
-        shareUrl
+        (shareUrl
           ? `Your ${job.durationSeconds}s 9:16 Showcase Video is ready! Want to regenerate or start a new post?`
-          : `Your ${job.durationSeconds}s 9:16 Showcase Video is ready! Forward it to *My Status* to post on WhatsApp Status.`,
+          : `Your ${job.durationSeconds}s 9:16 Showcase Video is ready! Forward it to *My Status* to post on WhatsApp Status.`) +
+          creditsLine,
         DELIVERY_FOLLOWUP_BUTTONS
       );
     }

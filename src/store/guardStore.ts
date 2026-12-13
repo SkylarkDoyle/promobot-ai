@@ -5,8 +5,17 @@ import { openPromoBotDb } from './sqlite.js';
 export interface GuardStore {
   /** Returns true if messageId has NOT been seen yet (and marks it seen). Returns false on duplicate. */
   claimMessage(messageId: string, ttlSeconds?: number): Promise<boolean>;
-  /** Increments daily generation count if under limit. Returns { allowed, remaining }. */
-  consumeDailyQuota(phone: string, limit: number): Promise<{ allowed: boolean; remaining: number }>;
+  /** Returns remaining daily credits without consuming any. */
+  getRemainingQuota(
+    phone: string,
+    limit: number
+  ): Promise<{ used: number; remaining: number; limit: number }>;
+  /** Increments daily credit usage by `cost` if within limit. Returns { allowed, remaining, cost }. */
+  consumeDailyQuota(
+    phone: string,
+    limit: number,
+    cost?: number
+  ): Promise<{ allowed: boolean; remaining: number; cost: number }>;
 }
 
 function getDayKey(): string {
@@ -32,28 +41,42 @@ export class SqliteGuardStore implements GuardStore {
     return Number(result.changes) > 0;
   }
 
-  async consumeDailyQuota(
+  async getRemainingQuota(
     phone: string,
     limit: number
-  ): Promise<{ allowed: boolean; remaining: number }> {
+  ): Promise<{ used: number; remaining: number; limit: number }> {
+    const dayKey = getDayKey();
+    const row = this.db
+      .prepare('SELECT count FROM daily_usage WHERE phone = ? AND day_key = ?')
+      .get(phone, dayKey) as { count: number } | undefined;
+
+    const used = row?.count ?? 0;
+    return { used, remaining: Math.max(0, limit - used), limit };
+  }
+
+  async consumeDailyQuota(
+    phone: string,
+    limit: number,
+    cost = 1
+  ): Promise<{ allowed: boolean; remaining: number; cost: number }> {
     const dayKey = getDayKey();
     const row = this.db
       .prepare('SELECT count FROM daily_usage WHERE phone = ? AND day_key = ?')
       .get(phone, dayKey) as { count: number } | undefined;
 
     const current = row?.count ?? 0;
-    if (current >= limit) {
-      return { allowed: false, remaining: 0 };
+    if (current + cost > limit) {
+      return { allowed: false, remaining: Math.max(0, limit - current), cost };
     }
 
     this.db
       .prepare(
-        `INSERT INTO daily_usage (phone, day_key, count) VALUES (?, ?, 1)
-         ON CONFLICT(phone, day_key) DO UPDATE SET count = count + 1`
+        `INSERT INTO daily_usage (phone, day_key, count) VALUES (?, ?, ?)
+         ON CONFLICT(phone, day_key) DO UPDATE SET count = count + ?`
       )
-      .run(phone, dayKey);
+      .run(phone, dayKey, cost, cost);
 
-    return { allowed: true, remaining: Math.max(0, limit - (current + 1)) };
+    return { allowed: true, remaining: Math.max(0, limit - (current + cost)), cost };
   }
 }
 
@@ -71,21 +94,32 @@ export class RedisGuardStore implements GuardStore {
     return res === 'OK';
   }
 
-  async consumeDailyQuota(
+  async getRemainingQuota(
     phone: string,
     limit: number
-  ): Promise<{ allowed: boolean; remaining: number }> {
+  ): Promise<{ used: number; remaining: number; limit: number }> {
+    const key = `promobot:quota:${phone}:${getDayKey()}`;
+    const currentRaw = await this.redis.get(key);
+    const used = currentRaw ? parseInt(currentRaw, 10) : 0;
+    return { used, remaining: Math.max(0, limit - used), limit };
+  }
+
+  async consumeDailyQuota(
+    phone: string,
+    limit: number,
+    cost = 1
+  ): Promise<{ allowed: boolean; remaining: number; cost: number }> {
     const key = `promobot:quota:${phone}:${getDayKey()}`;
     const currentRaw = await this.redis.get(key);
     const current = currentRaw ? parseInt(currentRaw, 10) : 0;
-    if (current >= limit) {
-      return { allowed: false, remaining: 0 };
+    if (current + cost > limit) {
+      return { allowed: false, remaining: Math.max(0, limit - current), cost };
     }
-    const next = await this.redis.incr(key);
-    if (next === 1) {
+    const next = await this.redis.incrby(key, cost);
+    if (next === cost) {
       await this.redis.expire(key, 48 * 3600);
     }
-    return { allowed: next <= limit, remaining: Math.max(0, limit - next) };
+    return { allowed: next <= limit, remaining: Math.max(0, limit - next), cost };
   }
 }
 

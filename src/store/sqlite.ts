@@ -31,6 +31,32 @@ export function openPromoBotDb(storageDir = config.STORAGE_DIR): DatabaseSync {
       count INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (phone, day_key)
     );
+
+    CREATE TABLE IF NOT EXISTS meta_ad_connections (
+      phone TEXT PRIMARY KEY,
+      meta_user_id TEXT,
+      access_token TEXT NOT NULL,
+      ad_account_id TEXT NOT NULL,
+      ad_account_name TEXT NOT NULL,
+      ad_account_currency TEXT NOT NULL,
+      page_id TEXT NOT NULL,
+      page_name TEXT NOT NULL,
+      page_access_token TEXT,
+      instagram_actor_id TEXT,
+      connected_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS meta_oauth_states (
+      state TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS meta_billing_tokens (
+      token TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
   `);
 
   return db;

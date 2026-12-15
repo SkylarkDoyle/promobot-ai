@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { openRouterService } from '../services/openrouter.js';
 import { whatsappClient } from '../services/whatsapp.js';
 import { mediaStorage } from '../store/mediaStorage.js';
+import type { SessionStore } from '../store/sessionStore.js';
 import type { MediaJobPayload } from '../types/media.js';
 import { createShareEntry } from '../webhook/shareRoutes.js';
 
@@ -12,7 +13,10 @@ function formatShareUrl(shareId: string): string | null {
   return `${base}/share/${shareId}`;
 }
 
-export async function processMediaJob(job: MediaJobPayload): Promise<void> {
+export async function processMediaJob(
+  job: MediaJobPayload,
+  deps?: { sessions?: SessionStore }
+): Promise<void> {
   try {
     const fullCaption = job.brand.displayPhone
       ? `${job.details.social_caption}\n\n📞 ${job.brand.displayPhone}`
@@ -41,6 +45,18 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
       }
 
       const primaryOut = results[results.length - 1]?.outPath;
+      if (primaryOut && deps?.sessions) {
+        const existingSession = await deps.sessions.get(job.phone);
+        if (existingSession) {
+          existingSession.lastGeneratedMedia = {
+            filePath: primaryOut,
+            mimeType: 'image/png',
+            headline: job.details.headline,
+            caption: fullCaption,
+          };
+          await deps.sessions.set(existingSession);
+        }
+      }
       const shareUrl = primaryOut
         ? formatShareUrl(
             createShareEntry({
@@ -114,6 +130,19 @@ export async function processMediaJob(job: MediaJobPayload): Promise<void> {
 
       const mediaId = await whatsappClient.uploadMedia(outPath, 'video/mp4');
       await whatsappClient.sendMediaWithCaption(job.phone, mediaId, 'video', fullCaption);
+
+      if (deps?.sessions) {
+        const existingSession = await deps.sessions.get(job.phone);
+        if (existingSession) {
+          existingSession.lastGeneratedMedia = {
+            filePath: outPath,
+            mimeType: 'video/mp4',
+            headline: job.details.headline,
+            caption: fullCaption,
+          };
+          await deps.sessions.set(existingSession);
+        }
+      }
 
       const shareUrl = formatShareUrl(
         createShareEntry({

@@ -14,7 +14,11 @@ export type ConversationState =
   | 'AWAITING_CUSTOM_PROMPT_TEXT'
   | 'CHOOSE_POST_FORMAT'
   | 'CHOOSE_VIDEO_DURATION'
-  | 'CHOOSE_VIDEO_AUDIO';
+  | 'CHOOSE_VIDEO_AUDIO'
+  | 'AD_CONNECT_CHOICE'
+  | 'AD_CHOOSE_CITY'
+  | 'AD_CHOOSE_BUDGET'
+  | 'AD_CONFIRM_LAUNCH';
 
 export type StudioMode = 'post' | 'video';
 
@@ -40,5 +44,18 @@ export interface UserSession {
   /** Used during BRAND_SETUP multi-step or single-field edit flow */
   draftBrand?: Partial<BrandProfile>;
   editingBrandField?: 'name' | 'category' | 'phone' | 'color' | 'logo';
+  /** Most recently delivered creative for 1-tap FB/IG ad promotion */
+  lastGeneratedMedia?: {
+    filePath: string;
+    mimeType: 'image/png' | 'video/mp4';
+    headline: string;
+    caption: string;
+  };
+  /** Draft targeting & budget for Click-to-WhatsApp ad launch */
+  adDraft?: {
+    city?: string;
+    dailyBudgetNgn?: number;
+    durationDays?: number;
+  };
   updatedAt: number;
 }

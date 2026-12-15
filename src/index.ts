@@ -6,9 +6,11 @@ import { createJobQueue } from './queue/queue.js';
 import { processMediaJob } from './queue/workers.js';
 import { createGuardStore } from './store/guardStore.js';
 import { mediaStorage } from './store/mediaStorage.js';
+import { createMetaAdsStore } from './store/metaAdsStore.js';
 import { createProfileStore } from './store/profileStore.js';
 import { createSessionStore } from './store/sessionStore.js';
 import { openPromoBotDb } from './store/sqlite.js';
+import { registerMetaAuthRoutes } from './webhook/metaAuthRoutes.js';
 import { registerShareRoutes } from './webhook/shareRoutes.js';
 import { registerWebhookRoutes } from './webhook/routes.js';
 
@@ -21,9 +23,10 @@ async function main() {
   const sessions = createSessionStore(redis);
   const profiles = createProfileStore(redis, db);
   const guards = createGuardStore(redis, db);
-  const queue = createJobQueue(config.REDIS_URL, processMediaJob);
+  const metaAds = createMetaAdsStore(redis, db);
+  const queue = createJobQueue(config.REDIS_URL, (job) => processMediaJob(job, { sessions }));
 
-  const botHandler = new BotHandler({ sessions, profiles, queue, guards });
+  const botHandler = new BotHandler({ sessions, profiles, queue, guards, metaAds });
 
   // Clean up temporary uploads/outputs every 30 minutes (logos/ are preserved)
   const cleanupTimer = setInterval(() => {
@@ -41,6 +44,7 @@ async function main() {
   }));
 
   registerShareRoutes(app);
+  registerMetaAuthRoutes(app, { metaAds, sessions });
   registerWebhookRoutes(app, {
     onEvents: (events) => botHandler.handleEvents(events),
   });

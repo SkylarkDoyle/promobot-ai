@@ -32,6 +32,15 @@ export const BOT_ACTIONS = {
   VID_AUDIO_AI: 'vid_audio_ai',
   VID_AUDIO_NONE: 'vid_audio_none',
   RETRY_POST: 'retry_post',
+  PROMOTE_AD: 'promote_ad',
+  AD_CONCIERGE: 'ad_concierge',
+  AD_CITY_LAGOS: 'ad_city_lagos',
+  AD_CITY_ABUJA: 'ad_city_abuja',
+  AD_CITY_PH: 'ad_city_ph',
+  AD_BUDGET_5K: 'ad_budget_5k',
+  AD_BUDGET_10K: 'ad_budget_10k',
+  AD_LAUNCH_NOW: 'ad_launch_now',
+  AD_DISCONNECT: 'ad_disconnect',
   EDIT_NAME: 'brand_edit_name',
   EDIT_CATEGORY: 'brand_edit_category',
   EDIT_PHONE: 'brand_edit_phone',
@@ -144,8 +153,32 @@ export const VIDEO_AUDIO_BUTTONS: ReplyButtonOption[] = [
 ];
 
 export const DELIVERY_FOLLOWUP_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.PROMOTE_AD, title: 'Promote FB & IG' },
   { id: BOT_ACTIONS.RETRY_POST, title: 'Regenerate' },
   { id: BOT_ACTIONS.MENU, title: 'New Post' },
+];
+
+export const AD_CONNECT_FALLBACK_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.AD_CONCIERGE, title: 'Let Us Handle It' },
+  { id: BOT_ACTIONS.MENU, title: 'Main Menu' },
+];
+
+export const AD_CITY_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.AD_CITY_LAGOS, title: 'Lagos' },
+  { id: BOT_ACTIONS.AD_CITY_ABUJA, title: 'Abuja' },
+  { id: BOT_ACTIONS.AD_CITY_PH, title: 'Port Harcourt' },
+];
+
+export const AD_BUDGET_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.AD_BUDGET_5K, title: '₦5k/day · 3 Days' },
+  { id: BOT_ACTIONS.AD_BUDGET_10K, title: '₦10k/day · 5 Days' },
+  { id: BOT_ACTIONS.MENU, title: 'Cancel' },
+];
+
+export const AD_CONFIRM_BUTTONS: ReplyButtonOption[] = [
+  { id: BOT_ACTIONS.AD_LAUNCH_NOW, title: 'Launch Ad Now' },
+  { id: BOT_ACTIONS.AD_DISCONNECT, title: 'Switch / Unlink' },
+  { id: BOT_ACTIONS.MENU, title: 'Cancel' },
 ];
 
 export const HELP_TEXT =
@@ -153,10 +186,13 @@ export const HELP_TEXT =
   `1. Send *1–5 clear photos* of your item (e.g., car exterior/interior, house rooms, or product angles).\n` +
   `2. Share a short description (model, price, location).\n` +
   `3. Optionally add a custom prompt (e.g., _"no price tag"_, _"sunset background"_).\n` +
-  `4. Pick *4 Social Posts*, *1 Quick Post*, or an *AI Video (5–15s)*.\n\n` +
+  `4. Pick *4 Social Posts*, *1 Quick Post*, or an *AI Video (5–15s)*.\n` +
+  `5. Tap *Promote FB & IG* to launch a Click-to-WhatsApp ad directly from chat.\n\n` +
   `*Quick Commands:*\n` +
   `• \`/menu\` — Open main menu\n` +
   `• \`/post\` — Create social graphics\n` +
   `• \`/video\` — Create AI promo video\n` +
+  `• \`/promote\` — Launch FB & IG ad\n` +
+  `• \`/disconnect_ads\` — Unlink Meta Ad Account\n` +
   `• \`/brand\` — Update business profile\n` +
   `• \`/reset\` — Cancel & start over`;

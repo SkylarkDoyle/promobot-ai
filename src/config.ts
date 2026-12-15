@@ -20,6 +20,11 @@ const envSchema = z.object({
   WHATSAPP_VERIFY_TOKEN: z.string().default('promobot-verify'),
   WHATSAPP_APP_SECRET: z.string().default(''),
 
+  META_APP_ID: optionalStr,
+  META_APP_SECRET: optionalStr,
+  META_LOGIN_CONFIG_ID: z.string().default('1698780678326128'),
+  META_OAUTH_REDIRECT_URI: optionalStr,
+
   OPENROUTER_API_KEY: z.string().default(''),
   OPENROUTER_LLM_MODEL: z.string().default('google/gemma-4-31b-it:free'),
   OPENROUTER_IMAGE_MODEL: z.string().default('google/gemini-3.1-flash-lite-image'),
@@ -63,6 +68,12 @@ export const config = {
     raw.R2_ACCOUNT_ID && raw.R2_ACCESS_KEY_ID && raw.R2_SECRET_ACCESS_KEY && raw.R2_BUCKET_NAME
   ),
   SHARE_BASE_URL: raw.PUBLIC_BASE_URL ?? raw.RENDER_EXTERNAL_URL,
+  EFFECTIVE_META_APP_SECRET: raw.META_APP_SECRET ?? (raw.WHATSAPP_APP_SECRET || undefined),
+  EFFECTIVE_META_REDIRECT_URI:
+    raw.META_OAUTH_REDIRECT_URI ??
+    ((raw.PUBLIC_BASE_URL ?? raw.RENDER_EXTERNAL_URL)
+      ? `${(raw.PUBLIC_BASE_URL ?? raw.RENDER_EXTERNAL_URL)!.replace(/\/+$/, '')}/auth/meta/callback`
+      : undefined),
 } as const;
 
 export type AppConfig = typeof config;

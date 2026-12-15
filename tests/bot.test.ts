@@ -9,6 +9,7 @@ import type { JobQueue } from '../src/queue/queue.js';
 import { OpenRouterService, openRouterService } from '../src/services/openrouter.js';
 import { whatsappClient } from '../src/services/whatsapp.js';
 import { SqliteGuardStore } from '../src/store/guardStore.js';
+import { SqliteMetaAdsStore } from '../src/store/metaAdsStore.js';
 import { SqliteProfileStore } from '../src/store/profileStore.js';
 import { MemorySessionStore } from '../src/store/sessionStore.js';
 import { openPromoBotDb } from '../src/store/sqlite.js';
@@ -282,5 +283,89 @@ describe('PromoBot Core Unit & E2E Flow Tests', () => {
     // 4. Test /reset -> IDLE
     await handler.handleEvents([{ kind: 'text', from: phone, messageId: 'm17', text: '/reset' }]);
     assert.equal((await sessions.get(phone))?.state, 'IDLE');
+  });
+
+  it('stores Meta OAuth state/connections and routes Promote FB & IG flow', async () => {
+    const metaAds = new SqliteMetaAdsStore(db);
+    const phone = '2348055555555';
+
+    const state = await metaAds.createOAuthState(phone);
+    assert.equal(await metaAds.consumeOAuthState(state), phone);
+    assert.equal(await metaAds.consumeOAuthState(state), null);
+
+    const billingToken = await metaAds.createBillingToken(phone);
+    assert.equal(await metaAds.getBillingTokenPhone(billingToken), phone);
+    await metaAds.deleteBillingToken(billingToken);
+    assert.equal(await metaAds.getBillingTokenPhone(billingToken), null);
+
+    await metaAds.setConnection({
+      phone,
+      metaUserId: 'fb_user_1',
+      accessToken: 'tok_123',
+      adAccountId: 'act_111',
+      adAccountName: 'Apex Ads',
+      adAccountCurrency: 'NGN',
+      pageId: 'page_222',
+      pageName: 'Apex Autos Lekki',
+      instagramActorId: 'ig_333',
+      connectedAt: Date.now(),
+    });
+
+    const loaded = await metaAds.getConnection(phone);
+    assert.equal(loaded?.pageName, 'Apex Autos Lekki');
+
+    const sessions = new MemorySessionStore();
+    const profiles = new SqliteProfileStore(db);
+    const guards = new SqliteGuardStore(db);
+    const queue: JobQueue = { async enqueue() {}, async close() {} };
+    const handler = new BotHandler({ sessions, profiles, queue, guards, metaAds });
+
+    await profiles.set({
+      phone,
+      businessName: 'Apex Autos Lekki',
+      businessCategory: 'automotive',
+      displayPhone: '+2348055555555',
+      updatedAt: Date.now(),
+    });
+    await sessions.set({
+      phone,
+      state: 'IDLE',
+      photos: [],
+      lastGeneratedMedia: {
+        filePath: '/tmp/post.png',
+        mimeType: 'image/png',
+        headline: '2019 Lexus RX 350',
+        caption: 'Clean 2019 Lexus RX 350 in Lekki',
+      },
+      updatedAt: Date.now(),
+    });
+
+    await handler.handleEvents([
+      { kind: 'button', from: phone, messageId: 'ad1', id: BOT_ACTIONS.PROMOTE_AD, title: 'Promote FB & IG' },
+    ]);
+    assert.equal((await sessions.get(phone))?.state, 'AD_CHOOSE_CITY');
+
+    await handler.handleEvents([
+      { kind: 'button', from: phone, messageId: 'ad2', id: BOT_ACTIONS.AD_CITY_LAGOS, title: 'Lagos' },
+    ]);
+    assert.equal((await sessions.get(phone))?.state, 'AD_CHOOSE_BUDGET');
+
+    await handler.handleEvents([
+      { kind: 'button', from: phone, messageId: 'ad3', id: BOT_ACTIONS.AD_BUDGET_5K, title: '₦5k/day · 3 Days' },
+    ]);
+    const finalSession = await sessions.get(phone);
+    assert.equal(finalSession?.state, 'AD_CONFIRM_LAUNCH');
+    assert.equal(finalSession?.adDraft?.city, 'Lagos');
+    assert.equal(finalSession?.adDraft?.dailyBudgetNgn, 5000);
+
+    // Unlink / switch Meta Ad Account inside WhatsApp
+    await handler.handleEvents([
+      { kind: 'button', from: phone, messageId: 'ad4', id: BOT_ACTIONS.AD_DISCONNECT, title: 'Switch / Unlink' },
+    ]);
+    assert.equal(await metaAds.getConnection(phone), null);
+    assert.equal((await sessions.get(phone))?.state, 'AD_CONNECT_CHOICE');
+
+    await metaAds.deleteByMetaUserId('fb_user_1');
+    assert.equal(await metaAds.getConnection(phone), null);
   });
 });

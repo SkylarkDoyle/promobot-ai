@@ -1,9 +1,11 @@
 import { config } from '../config.js';
 import type { JobQueue } from '../queue/queue.js';
 import { openRouterService } from '../services/openrouter.js';
+import { metaAdsService } from '../services/metaAds.js';
 import { whatsappClient } from '../services/whatsapp.js';
 import type { GuardStore } from '../store/guardStore.js';
 import { mediaStorage } from '../store/mediaStorage.js';
+import type { MetaAdsStore } from '../store/metaAdsStore.js';
 import type { ProfileStore } from '../store/profileStore.js';
 import { DEFAULT_BRAND_PROFILE } from '../store/profileStore.js';
 import type { SessionStore } from '../store/sessionStore.js';
@@ -11,6 +13,10 @@ import { SOCIAL_STYLE_IDS, type MediaJobPayload } from '../types/media.js';
 import type { BrandProfile, UserSession } from '../types/session.js';
 import type { ParsedIncomingEvent } from '../types/whatsapp.js';
 import {
+  AD_BUDGET_BUTTONS,
+  AD_CITY_BUTTONS,
+  AD_CONFIRM_BUTTONS,
+  AD_CONNECT_FALLBACK_BUTTONS,
   BACK_TO_MENU_BUTTONS,
   BOT_ACTIONS,
   BRAND_COLOR_LIST_SECTIONS,
@@ -32,6 +38,7 @@ export interface BotHandlerDeps {
   profiles: ProfileStore;
   queue: JobQueue;
   guards?: GuardStore;
+  metaAds?: MetaAdsStore;
 }
 
 function createEmptySession(phone: string): UserSession {
@@ -112,10 +119,22 @@ export class BotHandler {
       const isBrandTrigger =
         normalized === '/brand' || normalized === 'set up my business brand';
 
-      if (isPostTrigger || isVideoTrigger || isBrandTrigger) {
+      if (normalized === '/disconnect_ads' || normalized === '/unlink_ads') {
+        await this.disconnectMetaAds(phone, session, event.profileName);
+        return;
+      }
+
+      const isPromoteTrigger = normalized === '/promote' || normalized === '/ads';
+
+      if (isPostTrigger || isVideoTrigger || isBrandTrigger || isPromoteTrigger) {
         const profile = await this.deps.profiles.get(phone);
         if (!profile) {
           await this.startOnboarding(phone, session, event.profileName);
+          return;
+        }
+
+        if (isPromoteTrigger) {
+          await this.startPromoteFlow(phone, session, event.profileName);
           return;
         }
 
@@ -164,6 +183,16 @@ export class BotHandler {
         await this.routeToMenuOrOnboarding(phone, session, event.profileName);
         return;
       }
+
+      if (event.id === BOT_ACTIONS.PROMOTE_AD) {
+        await this.startPromoteFlow(phone, session, event.profileName);
+        return;
+      }
+
+      if (event.id === BOT_ACTIONS.AD_DISCONNECT) {
+        await this.disconnectMetaAds(phone, session, event.profileName);
+        return;
+      }
     }
 
     switch (session.state) {
@@ -208,6 +237,18 @@ export class BotHandler {
         break;
       case 'CHOOSE_VIDEO_AUDIO':
         await this.handleChooseVideoAudio(event, session);
+        break;
+      case 'AD_CONNECT_CHOICE':
+        await this.handleAdConnectChoice(event, session);
+        break;
+      case 'AD_CHOOSE_CITY':
+        await this.handleAdChooseCity(event, session);
+        break;
+      case 'AD_CHOOSE_BUDGET':
+        await this.handleAdChooseBudget(event, session);
+        break;
+      case 'AD_CONFIRM_LAUNCH':
+        await this.handleAdConfirmLaunch(event, session);
         break;
     }
   }
@@ -967,5 +1008,281 @@ export class BotHandler {
       `Got it! Generating your ${durationSeconds}s AI Video (${generateAudio ? 'with AI audio' : 'no sound'})... (-${videoCreditCost} credits, ${quota.remaining} left today)`
     );
     await this.deps.queue.enqueue(job);
+  }
+
+  private async startPromoteFlow(
+    phone: string,
+    session: UserSession,
+    profileName?: string
+  ): Promise<void> {
+    if (!session.lastGeneratedMedia) {
+      await whatsappClient.sendText(
+        phone,
+        'Generate a post or video first, then tap *Promote FB & IG* right below it!'
+      );
+      await this.routeToMenuOrOnboarding(phone, session, profileName);
+      return;
+    }
+
+    const conn = this.deps.metaAds ? await this.deps.metaAds.getConnection(phone) : null;
+    if (!conn) {
+      session.state = 'AD_CONNECT_CHOICE';
+      await this.deps.sessions.set(session);
+
+      if (this.deps.metaAds && metaAdsService.isConfigured()) {
+        const oauthState = await this.deps.metaAds.createOAuthState(phone);
+        const loginUrl = metaAdsService.buildLoginUrl(oauthState);
+        await whatsappClient.sendCtaUrlButton(
+          phone,
+          `To run *Facebook & Instagram* ads directly from WhatsApp, connect your Meta Page & Ad Account in 1 step (takes ~60 seconds).\n\n` +
+            `_Tip: Make sure your Meta Ad Account is set to Nigeria (NGN) for local prepaid bank transfers._`,
+          'Connect Facebook & IG',
+          loginUrl
+        );
+      }
+
+      await whatsappClient.sendReplyButtons(
+        phone,
+        'No Meta Ad Account yet, or prefer us to set up and run the ad for you?',
+        AD_CONNECT_FALLBACK_BUTTONS
+      );
+      return;
+    }
+
+    if (this.deps.metaAds && config.META_APP_ID && config.SHARE_BASE_URL) {
+      const funding = await metaAdsService
+        .checkAdAccountFunding(conn.adAccountId, conn.accessToken)
+        .catch(() => ({ hasFundingSource: true }));
+
+      if (!funding.hasFundingSource) {
+        session.state = 'AD_CONNECT_CHOICE';
+        await this.deps.sessions.set(session);
+
+        const billingToken = await this.deps.metaAds.createBillingToken(phone);
+        const billingUrl = `${config.SHARE_BASE_URL.replace(/\/+$/, '')}/ads/billing/${billingToken}`;
+        await whatsappClient.sendCtaUrlButton(
+          phone,
+          `Your Ad Account (*${conn.adAccountName}*) needs a card or payment method before Meta can run ads.\n\nTap below to add one securely without opening Meta Ads Manager:`,
+          'Add Payment Method',
+          billingUrl
+        );
+        await whatsappClient.sendReplyButtons(
+          phone,
+          'Or if your card does not work on Meta, let our team handle it for you:',
+          AD_CONNECT_FALLBACK_BUTTONS
+        );
+        return;
+      }
+    }
+
+    session.state = 'AD_CHOOSE_CITY';
+    session.adDraft = {};
+    await this.deps.sessions.set(session);
+
+    await whatsappClient.sendReplyButtons(
+      phone,
+      `Ready to promote *${session.lastGeneratedMedia.headline}* on *${conn.pageName}*!\n\n` +
+        `Which city should we target? _(Tap a button or type any Nigerian city)_`,
+      AD_CITY_BUTTONS
+    );
+  }
+
+  private async handleAdConnectChoice(
+    event: ParsedIncomingEvent,
+    session: UserSession
+  ): Promise<void> {
+    if (event.kind === 'button' && event.id === BOT_ACTIONS.AD_CONCIERGE) {
+      const headline = session.lastGeneratedMedia?.headline ?? 'your listing';
+      session.state = 'IDLE';
+      await this.deps.sessions.set(session);
+      await whatsappClient.sendText(
+        event.from,
+        `✅ *Done-For-You Ad Setup Request Noted!*\n\n` +
+          `For *${headline}*, our NuskAI team can set up and launch your Facebook & Instagram Click-to-WhatsApp campaign for you (Ad Budget + 15% service fee).\n\n` +
+          `Automated Naira checkout via Flutterwave is coming next—for now, message NuskAI support with your budget & target city, or type *menu* to create another post.`
+      );
+      return;
+    }
+
+    await whatsappClient.sendReplyButtons(
+      event.from,
+      'Tap the *Connect Facebook & IG* link above once finished, or choose *Let Us Handle It* below:',
+      AD_CONNECT_FALLBACK_BUTTONS
+    );
+  }
+
+  private async handleAdChooseCity(
+    event: ParsedIncomingEvent,
+    session: UserSession
+  ): Promise<void> {
+    let city: string | undefined;
+    if (event.kind === 'button') {
+      if (event.id === BOT_ACTIONS.AD_CITY_LAGOS) city = 'Lagos';
+      else if (event.id === BOT_ACTIONS.AD_CITY_ABUJA) city = 'Abuja';
+      else if (event.id === BOT_ACTIONS.AD_CITY_PH) city = 'Port Harcourt';
+    } else if (event.kind === 'text' && event.text.trim().length >= 2) {
+      city = event.text.trim().slice(0, 40);
+    }
+
+    if (!city) {
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        'Pick a target city or type any city name (e.g., _Ibadan_, _Kano_):',
+        AD_CITY_BUTTONS
+      );
+      return;
+    }
+
+    session.adDraft = { ...(session.adDraft ?? {}), city };
+    session.state = 'AD_CHOOSE_BUDGET';
+    await this.deps.sessions.set(session);
+
+    await whatsappClient.sendReplyButtons(
+      event.from,
+      `Targeting *${city}*! Pick your daily ad budget (billed directly by Meta to your Ad Account):`,
+      AD_BUDGET_BUTTONS
+    );
+  }
+
+  private async handleAdChooseBudget(
+    event: ParsedIncomingEvent,
+    session: UserSession
+  ): Promise<void> {
+    if (event.kind !== 'button') {
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        'Choose your Meta ad budget & duration:',
+        AD_BUDGET_BUTTONS
+      );
+      return;
+    }
+
+    let dailyBudgetNgn: number | undefined;
+    let durationDays: number | undefined;
+    if (event.id === BOT_ACTIONS.AD_BUDGET_5K) {
+      dailyBudgetNgn = 5000;
+      durationDays = 3;
+    } else if (event.id === BOT_ACTIONS.AD_BUDGET_10K) {
+      dailyBudgetNgn = 10000;
+      durationDays = 5;
+    }
+
+    if (!dailyBudgetNgn || !durationDays) {
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        'Choose your Meta ad budget & duration:',
+        AD_BUDGET_BUTTONS
+      );
+      return;
+    }
+
+    session.adDraft = { ...(session.adDraft ?? {}), dailyBudgetNgn, durationDays };
+    session.state = 'AD_CONFIRM_LAUNCH';
+    await this.deps.sessions.set(session);
+
+    const conn = this.deps.metaAds ? await this.deps.metaAds.getConnection(event.from) : null;
+    const totalNgn = dailyBudgetNgn * durationDays;
+    const city = session.adDraft.city ?? 'Nigeria';
+    const placements = conn?.instagramActorId ? 'Facebook + Instagram' : 'Facebook';
+
+    await whatsappClient.sendReplyButtons(
+      event.from,
+      `📣 *Ready to Launch Click-to-WhatsApp Ad*\n` +
+        `• Item: *${session.lastGeneratedMedia?.headline ?? 'Your Post'}*\n` +
+        `• Placements: *${placements}* (${conn?.pageName ?? 'Connected Page'})\n` +
+        `• Location: *${city}*\n` +
+        `• Budget: *₦${dailyBudgetNgn.toLocaleString()}/day × ${durationDays} days* (Total ~₦${totalNgn.toLocaleString()} billed by Meta)\n\n` +
+        `Tap *Launch Ad Now* to publish!`,
+      AD_CONFIRM_BUTTONS
+    );
+  }
+
+  private async handleAdConfirmLaunch(
+    event: ParsedIncomingEvent,
+    session: UserSession
+  ): Promise<void> {
+    if (event.kind !== 'button' || event.id !== BOT_ACTIONS.AD_LAUNCH_NOW) {
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        'Tap *Launch Ad Now* to publish or *Cancel*:',
+        AD_CONFIRM_BUTTONS
+      );
+      return;
+    }
+
+    const conn = this.deps.metaAds ? await this.deps.metaAds.getConnection(event.from) : null;
+    const media = session.lastGeneratedMedia;
+    const draft = session.adDraft;
+    if (!conn || !media || !draft?.dailyBudgetNgn || !draft?.durationDays) {
+      session.state = 'IDLE';
+      await this.deps.sessions.set(session);
+      await this.routeToMenuOrOnboarding(event.from, session, event.profileName);
+      return;
+    }
+
+    await whatsappClient.sendText(event.from, '🚀 Submitting your ad to Facebook & Instagram...');
+
+    try {
+      const brand = await this.resolveBrand(event.from);
+      const result = await metaAdsService.launchClickToWhatsAppAd({
+        connection: conn,
+        headline: media.headline,
+        caption: media.caption,
+        mediaPath: media.filePath,
+        mimeType: media.mimeType,
+        whatsappPhoneNumber: brand.displayPhone || event.from,
+        city: draft.city ?? 'Lagos',
+        dailyBudgetNgn: draft.dailyBudgetNgn,
+        durationDays: draft.durationDays,
+      });
+
+      session.state = 'IDLE';
+      session.adDraft = undefined;
+      await this.deps.sessions.set(session);
+
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        `✅ *Ad Submitted to Meta!*\n` +
+          `• Status: *${result.status}*\n` +
+          `• Ad ID: \`${result.adId}\`\n\n` +
+          `Meta normally reviews ads within 15–60 minutes. Buyers will message you directly on WhatsApp!`,
+        BACK_TO_MENU_BUTTONS
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Meta Ads API returned an error.';
+      session.state = 'IDLE';
+      await this.deps.sessions.set(session);
+      await whatsappClient.sendReplyButtons(
+        event.from,
+        `⚠️ *Could not launch ad automatically:*\n${msg}\n\n` +
+          `_Tip: Ensure your Facebook Page is linked to your WhatsApp number and your Meta Ad Account has funds._`,
+        BACK_TO_MENU_BUTTONS
+      );
+    }
+  }
+
+  private async disconnectMetaAds(
+    phone: string,
+    session: UserSession,
+    profileName?: string
+  ): Promise<void> {
+    if (this.deps.metaAds) {
+      await this.deps.metaAds.deleteConnection(phone);
+    }
+    session.adDraft = undefined;
+    session.state = 'IDLE';
+    await this.deps.sessions.set(session);
+
+    await whatsappClient.sendText(
+      phone,
+      '🔓 Your Meta Ad Account and Page have been unlinked from PromoBot.'
+    );
+
+    if (session.lastGeneratedMedia) {
+      await this.startPromoteFlow(phone, session, profileName);
+      return;
+    }
+
+    await this.routeToMenuOrOnboarding(phone, session, profileName);
   }
 }

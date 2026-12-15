@@ -41,6 +41,7 @@ const envSchema = z.object({
   OPENROUTER_API_KEY: z.string().default(''),
   OPENROUTER_LLM_MODEL: z.string().default('google/gemma-4-31b-it:free'),
   OPENROUTER_IMAGE_MODEL: z.string().default('google/gemini-3.1-flash-lite-image'),
+  OPENROUTER_IMAGE_FALLBACK_MODEL: optionalStr.default('qwen/qwen-image-2.1-turbo'),
   OPENROUTER_VIDEO_MODEL: z.string().default('x-ai/grok-imagine-video-1.5-lite'),
   MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().min(5).max(15).default(15),
   OPENROUTER_APP_URL: z.string().default('https://nuskai.dev'),

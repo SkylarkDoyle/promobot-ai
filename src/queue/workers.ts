@@ -24,7 +24,7 @@ export async function processMediaJob(
 
     if (job.type === 'social-pack') {
       const briefs = job.details.creative_briefs.filter((b) => job.styleIds.includes(b.styleId));
-      const results = await Promise.all(
+      const settled = await Promise.allSettled(
         briefs.map(async (brief) => {
           const imgBuffer = await openRouterService.generateSocialGraphic({
             photoPath: job.photoPath,
@@ -36,6 +36,18 @@ export async function processMediaJob(
           return { brief, outPath };
         })
       );
+
+      const results = settled
+        .filter(
+          (r): r is PromiseFulfilledResult<{ brief: (typeof briefs)[number]; outPath: string }> =>
+            r.status === 'fulfilled'
+        )
+        .map((r) => r.value);
+
+      if (results.length === 0) {
+        const firstRejected = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+        throw firstRejected?.reason ?? new Error('All image generations failed');
+      }
 
       for (let i = 0; i < results.length; i++) {
         const { outPath } = results[i];

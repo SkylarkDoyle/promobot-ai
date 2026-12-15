@@ -410,39 +410,67 @@ export class OpenRouterService {
       .filter(Boolean)
       .join('\n');
 
-    const res = await fetch(`${OPENROUTER_BASE}/images`, {
-      method: 'POST',
-      headers: this.headers,
-      body: JSON.stringify({
-        model: config.OPENROUTER_IMAGE_MODEL,
-        prompt,
-        aspect_ratio: input.brief.aspectRatio,
-        resolution: '1K',
-        response_format: 'b64_json',
-        input_references: inputReferences,
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`OpenRouter image generation failed (${res.status}): ${await res.text()}`);
+    const modelsToTry = [config.OPENROUTER_IMAGE_MODEL];
+    if (
+      config.OPENROUTER_IMAGE_FALLBACK_MODEL &&
+      config.OPENROUTER_IMAGE_FALLBACK_MODEL !== config.OPENROUTER_IMAGE_MODEL
+    ) {
+      modelsToTry.push(config.OPENROUTER_IMAGE_FALLBACK_MODEL);
     }
 
-    const json = (await res.json()) as {
-      data?: Array<{ b64_json?: string; url?: string }>;
-    };
-    const item = json.data?.[0];
-    if (item?.b64_json) {
-      return Buffer.from(item.b64_json, 'base64');
-    }
-    if (item?.url) {
-      const imgRes = await fetch(item.url);
-      if (!imgRes.ok) {
-        throw new Error(`Failed to download generated image (${imgRes.status})`);
+    let lastErrorText = '';
+    let lastStatus = 0;
+
+    for (const model of modelsToTry) {
+      const maxAttempts = model === config.OPENROUTER_IMAGE_MODEL ? 2 : 2;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const res = await fetch(`${OPENROUTER_BASE}/images`, {
+          method: 'POST',
+          headers: this.headers,
+          body: JSON.stringify({
+            model,
+            prompt,
+            aspect_ratio: input.brief.aspectRatio,
+            resolution: '1K',
+            response_format: 'b64_json',
+            input_references: inputReferences,
+          }),
+        });
+
+        if (res.ok) {
+          const json = (await res.json()) as {
+            data?: Array<{ b64_json?: string; url?: string }>;
+          };
+          const item = json.data?.[0];
+          if (item?.b64_json) {
+            return Buffer.from(item.b64_json, 'base64');
+          }
+          if (item?.url) {
+            const imgRes = await fetch(item.url);
+            if (!imgRes.ok) {
+              throw new Error(`Failed to download generated image (${imgRes.status})`);
+            }
+            return Buffer.from(await imgRes.arrayBuffer());
+          }
+          throw new Error(`OpenRouter image generation returned no image data: ${JSON.stringify(json)}`);
+        }
+
+        lastStatus = res.status;
+        lastErrorText = await res.text();
+        const isTransient = [429, 500, 502, 503, 504].includes(res.status);
+        if (!isTransient) {
+          throw new Error(`OpenRouter image generation failed (${lastStatus}): ${lastErrorText}`);
+        }
+        console.warn(
+          `[OpenRouter] Image model ${model} returned ${lastStatus} (attempt ${attempt}/${maxAttempts})`
+        );
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, attempt * 1500));
+        }
       }
-      return Buffer.from(await imgRes.arrayBuffer());
     }
 
-    throw new Error(`OpenRouter image generation returned no image data: ${JSON.stringify(json)}`);
+    throw new Error(`OpenRouter image generation failed (${lastStatus}): ${lastErrorText}`);
   }
 
   /**

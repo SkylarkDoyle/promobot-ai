@@ -2,10 +2,23 @@ import 'dotenv/config';
 import path from 'node:path';
 import { z } from 'zod';
 
+const stripInvisible = (v: string) =>
+  v.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
+
 const optionalStr = z
   .string()
   .optional()
-  .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined));
+  .transform((v) => {
+    if (!v) return undefined;
+    const cleaned = stripInvisible(v);
+    return cleaned.length > 0 ? cleaned : undefined;
+  });
+
+const cleanStr = (fallback: string) =>
+  z
+    .string()
+    .default(fallback)
+    .transform((v) => stripInvisible(v));
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
@@ -14,15 +27,15 @@ const envSchema = z.object({
   PUBLIC_BASE_URL: optionalStr,
   RENDER_EXTERNAL_URL: optionalStr,
 
-  WHATSAPP_API_VERSION: z.string().default('v21.0'),
-  WHATSAPP_TOKEN: z.string().default(''),
-  WHATSAPP_PHONE_NUMBER_ID: z.string().default(''),
-  WHATSAPP_VERIFY_TOKEN: z.string().default('promobot-verify'),
-  WHATSAPP_APP_SECRET: z.string().default(''),
+  WHATSAPP_API_VERSION: cleanStr('v21.0'),
+  WHATSAPP_TOKEN: cleanStr(''),
+  WHATSAPP_PHONE_NUMBER_ID: cleanStr(''),
+  WHATSAPP_VERIFY_TOKEN: cleanStr('promobot-verify'),
+  WHATSAPP_APP_SECRET: cleanStr(''),
 
   META_APP_ID: optionalStr,
   META_APP_SECRET: optionalStr,
-  META_LOGIN_CONFIG_ID: z.string().default('1698780678326128'),
+  META_LOGIN_CONFIG_ID: cleanStr('1698780678326128'),
   META_OAUTH_REDIRECT_URI: optionalStr,
 
   OPENROUTER_API_KEY: z.string().default(''),
